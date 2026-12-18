@@ -11,6 +11,8 @@ import { displayTimeOnly } from '@/utils/timeSlot';
 
 interface EventCardProps {
   event: EventItem;
+  isDraggable?: boolean;
+  isDragging?: boolean;
   onEdit: (event: EventItem) => void;
   onDelete: (event: EventItem) => void;
   onRetry: (event: EventItem) => void;
@@ -19,6 +21,8 @@ interface EventCardProps {
 
 export function EventCard({
   event,
+  isDraggable = false,
+  isDragging = false,
   onEdit,
   onDelete,
   onRetry,
@@ -46,7 +50,11 @@ export function EventCard({
     <View
       style={[
         styles.card,
-        { backgroundColor: palette.card, borderColor: palette.border },
+        {
+          backgroundColor: palette.card,
+          borderColor: isDragging ? palette.primary : palette.border,
+        },
+        isDragging && styles.draggingCard,
       ]}
     >
       <View style={styles.headerRow}>
@@ -57,6 +65,13 @@ export function EventCard({
               <Ionicons name="time-outline" size={14} color={palette.primary} />
               <Text style={[styles.time, { color: palette.textSecondary }]}>
                 {displayTimeOnly(event.time)}
+              </Text>
+            </View>
+          ) : isDraggable ? (
+            <View style={styles.timeRow}>
+              <Ionicons name="reorder-three-outline" size={15} color={palette.textMuted} />
+              <Text style={[styles.dragHint, { color: palette.textMuted }]}>
+                No time • Hold & drag to move
               </Text>
             </View>
           ) : null}
@@ -184,6 +199,14 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
+  draggingCard: {
+    borderWidth: 2,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    elevation: 10,
+  },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -205,6 +228,10 @@ const styles = StyleSheet.create({
   },
   time: {
     fontSize: 13,
+    fontWeight: '500',
+  },
+  dragHint: {
+    fontSize: 12,
     fontWeight: '500',
   },
   badge: {

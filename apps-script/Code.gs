@@ -113,6 +113,7 @@ function doGet(e) {
  * - action: 'create' (default) -> uploads image/audio to Drive and appends a row
  * - action: 'update' -> updates an existing row (and uploads new media if provided)
  * - action: 'delete' -> deletes an existing row by ID
+ * - action: 'reorder' -> reorders rows according to orderedIds
  */
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -132,6 +133,10 @@ function doPost(e) {
 
     if (action === "delete") {
       return handleDelete_(sheet, payload);
+    }
+
+    if (action === "reorder") {
+      return handleReorder_(sheet, payload);
     }
 
     if (action === "update") {
@@ -181,7 +186,7 @@ function handleCreate_(sheet, payload) {
       [id, program, time, participants, imageUrl, audioUrl, updatedAt],
     ]);
 
-  const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id);
+  const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
 
   return jsonResponse({
     ok: true,
@@ -256,7 +261,7 @@ function handleUpdate_(sheet, payload) {
       [id, program, time, participants, imageUrl, audioUrl, updatedAt],
     ]);
 
-  const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id);
+  const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
 
   return jsonResponse({
     ok: true,
@@ -443,9 +448,53 @@ function parseTimeMinutes_(val) {
 }
 
 /**
- * Sorts event rows in the sheet chronologically by Time and returns the updated row number for targetId.
+ * Reorders sheet rows to match payload.orderedIds (used after dragging untimed items in the app).
  */
-function sortSheetByTimeAndFindRow_(sheet, targetId) {
+function handleReorder_(sheet, payload) {
+  const orderedIds = Array.isArray(payload.orderedIds) ? payload.orderedIds : [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1 || orderedIds.length === 0) {
+    return jsonResponse({ ok: true });
+  }
+
+  const range = sheet.getRange(2, 1, lastRow - 1, HEADERS.length);
+  const rows = range.getValues();
+  const byId = {};
+  for (let i = 0; i < rows.length; i++) {
+    const rowId = String(rows[i][0] || '').trim();
+    if (rowId) {
+      byId[rowId] = rows[i];
+    }
+  }
+
+  const reordered = [];
+  const used = {};
+  for (let i = 0; i < orderedIds.length; i++) {
+    const id = String(orderedIds[i] || '').trim();
+    if (id && byId[id] && !used[id]) {
+      reordered.push(byId[id]);
+      used[id] = true;
+    }
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const rowId = String(rows[i][0] || '').trim();
+    if (!rowId || !used[rowId]) {
+      reordered.push(rows[i]);
+    }
+  }
+
+  if (reordered.length === rows.length) {
+    range.setValues(reordered);
+  }
+
+  return jsonResponse({ ok: true });
+}
+
+/**
+ * Sorts timed rows chronologically while preserving manual positions of untimed rows.
+ */
+function sortSheetByTimeAndFindRow_(sheet, targetId, newlyAddedId) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return -1;
 
@@ -456,29 +505,86 @@ function sortSheetByTimeAndFindRow_(sheet, targetId) {
   const entries = rows.map(function (row, idx) {
     return {
       idx: idx,
+      id: String(row[0] || '').trim(),
       row: row,
       minutes: parseTimeMinutes_(displayRows[idx][2] || row[2]),
       updatedAt: String(row[6] || ''),
     };
   });
 
-  entries.sort(function (a, b) {
-    if (a.minutes !== null && b.minutes !== null) {
+  const existingWithoutNew = newlyAddedId
+    ? entries.filter(function (item) {
+        return item.id !== newlyAddedId;
+      })
+    : entries;
+
+  let lastTimedExistingIdx = -1;
+  for (let i = 0; i < existingWithoutNew.length; i++) {
+    if (existingWithoutNew[i].minutes !== null) {
+      lastTimedExistingIdx = i;
+    }
+  }
+
+  const topUntimed = [];
+  const bottomUntimed = [];
+  const anchoredAfterTimed = {};
+  let lastSeenTimedId = null;
+
+  for (let i = 0; i < existingWithoutNew.length; i++) {
+    const item = existingWithoutNew[i];
+    if (item.minutes !== null) {
+      lastSeenTimedId = item.id;
+      continue;
+    }
+    if (i > lastTimedExistingIdx) {
+      bottomUntimed.push(item);
+    } else if (lastSeenTimedId === null) {
+      topUntimed.push(item);
+    } else {
+      if (!anchoredAfterTimed[lastSeenTimedId]) {
+        anchoredAfterTimed[lastSeenTimedId] = [];
+      }
+      anchoredAfterTimed[lastSeenTimedId].push(item);
+    }
+  }
+
+  if (newlyAddedId) {
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].id === newlyAddedId && entries[i].minutes === null) {
+        bottomUntimed.push(entries[i]);
+        break;
+      }
+    }
+  }
+
+  const sortedTimed = entries
+    .filter(function (item) {
+      return item.minutes !== null;
+    })
+    .sort(function (a, b) {
       if (a.minutes !== b.minutes) return a.minutes - b.minutes;
       const cmp = a.updatedAt.localeCompare(b.updatedAt);
       if (cmp !== 0) return cmp;
       return a.idx - b.idx;
-    }
-    if (a.minutes !== null) return -1;
-    if (b.minutes !== null) return 1;
-    return a.idx - b.idx;
-  });
+    });
 
-  const orderChanged = entries.some(function (entry, idx) {
+  const sortedEntries = [];
+  for (let i = 0; i < topUntimed.length; i++) sortedEntries.push(topUntimed[i]);
+  for (let i = 0; i < sortedTimed.length; i++) {
+    const timed = sortedTimed[i];
+    sortedEntries.push(timed);
+    const attached = anchoredAfterTimed[timed.id];
+    if (attached) {
+      for (let j = 0; j < attached.length; j++) sortedEntries.push(attached[j]);
+    }
+  }
+  for (let i = 0; i < bottomUntimed.length; i++) sortedEntries.push(bottomUntimed[i]);
+
+  const orderChanged = sortedEntries.some(function (entry, idx) {
     return entry.idx !== idx;
   });
 
-  const sortedRows = entries.map(function (entry) {
+  const sortedRows = sortedEntries.map(function (entry) {
     return entry.row;
   });
 

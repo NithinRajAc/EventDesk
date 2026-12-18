@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { EventProvider, useEvents } from '@/context/EventContext';
@@ -47,10 +48,12 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <EventProvider>
-        <RootNavigator />
-      </EventProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <EventProvider>
+          <RootNavigator />
+        </EventProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

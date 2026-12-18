@@ -12,6 +12,7 @@ import { AppState, AppStateStatus } from 'react-native';
 import {
   deleteEventFromSheet,
   fetchEventsFromSheet,
+  reorderEventsInSheet,
   saveEventToSheet,
 } from '@/services/sheetsApi';
 import {
@@ -42,6 +43,7 @@ interface EventContextValue {
     input: CreateEventInput
   ) => Promise<{ ok: boolean; synced: boolean; error?: string }>;
   removeEvent: (event: EventItem) => Promise<{ ok: boolean; error?: string }>;
+  reorderEvents: (orderedEvents: EventItem[]) => Promise<{ ok: boolean; error?: string }>;
   retryPendingEvent: (event: EventItem) => Promise<{ ok: boolean; error?: string }>;
   updateSettings: (next: Partial<AppSettings>) => Promise<AppSettings>;
 }
@@ -81,8 +83,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   const eventsRef = useRef(events);
   eventsRef.current = events;
 
-  const persistEvents = useCallback(async (nextEvents: EventItem[]) => {
-    const sorted = sortEventsByTime(nextEvents);
+  const persistEvents = useCallback(async (nextEvents: EventItem[], newlyAddedId?: string) => {
+    const sorted = sortEventsByTime(nextEvents, newlyAddedId);
     setEvents(sorted);
     try {
       await AsyncStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(sorted));
@@ -228,7 +230,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       };
 
       if (!activeSettings.scriptUrl.trim()) {
-        await persistEvents([...eventsRef.current, optimisticEvent]);
+        await persistEvents([...eventsRef.current, optimisticEvent], id);
         return {
           ok: true,
           synced: false,
@@ -258,13 +260,13 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
           activeSettings.apiSecret
         );
 
-        await persistEvents([...eventsRef.current, saved]);
+        await persistEvents([...eventsRef.current, saved], saved.id);
         await persistSettings({ ...activeSettings, lastSyncedAt: new Date().toISOString() });
         return { ok: true, synced: true };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to sync event.';
         const failedEvent: EventItem = { ...optimisticEvent, syncStatus: 'error' };
-        await persistEvents([...eventsRef.current, failedEvent]);
+        await persistEvents([...eventsRef.current, failedEvent], id);
         setSyncError(message);
         return { ok: true, synced: false, error: message };
       } finally {
@@ -455,6 +457,38 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     [persistEvents]
   );
 
+  const reorderEvents = useCallback(
+    async (orderedEvents: EventItem[]) => {
+      const normalized = sortEventsByTime(orderedEvents);
+      setEvents(normalized);
+      try {
+        await AsyncStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(normalized));
+      } catch {
+        // Ignore storage write failures
+      }
+
+      const activeSettings = settingsRef.current;
+      if (!activeSettings.scriptUrl.trim()) {
+        return { ok: true };
+      }
+
+      try {
+        await reorderEventsInSheet(
+          activeSettings.scriptUrl,
+          normalized.map((e) => e.id),
+          activeSettings.apiSecret
+        );
+        await persistSettings({ ...activeSettings, lastSyncedAt: new Date().toISOString() });
+        return { ok: true };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to sync order to Google Sheet.';
+        setSyncError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [persistSettings]
+  );
+
   const pendingCount = events.filter((e) => e.syncStatus !== 'synced').length;
 
   return (
@@ -471,6 +505,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         addEvent,
         updateEvent,
         removeEvent,
+        reorderEvents,
         retryPendingEvent,
         updateSettings,
       }}

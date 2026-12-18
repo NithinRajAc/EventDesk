@@ -1,15 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   Image,
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,11 +17,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { EventCard } from '@/components/EventCard';
+import { DraggableEventRow } from '@/components/DraggableEventRow';
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { EventItem } from '@/types/event';
 import { confirmAction } from '@/utils/confirm';
+import { hasValidTime } from '@/utils/timeSlot';
+
+const CARD_GAP = 12;
 
 export default function EventsScreen() {
   const palette = usePalette();
@@ -34,6 +37,7 @@ export default function EventsScreen() {
     pendingCount,
     syncEvents,
     removeEvent,
+    reorderEvents,
     retryPendingEvent,
   } = useEvents();
 
@@ -42,7 +46,23 @@ export default function EventsScreen() {
     null
   );
 
+  // Drag-and-drop state for untimed events
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragStartIndex, setDragStartIndex] = useState<number>(-1);
+  const [hoverIndex, setHoverIndex] = useState<number>(-1);
+  const [dragTranslationY, setDragTranslationY] = useState(0);
+
+  const layoutsRef = useRef<Record<string, { y: number; height: number }>>({});
+  const dragStateRef = useRef<{
+    id: string | null;
+    startIndex: number;
+    hoverIndex: number;
+  }>({ id: null, startIndex: -1, hoverIndex: -1 });
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
+
   const isConfigured = settings.scriptUrl.trim().length > 0;
+  const isSearching = query.trim().length > 0;
 
   const filteredEvents = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -54,6 +74,96 @@ export default function EventsScreen() {
         ev.time.toLowerCase().includes(q)
     );
   }, [events, query]);
+
+  const handleMeasure = useCallback((id: string, layout: { y: number; height: number }) => {
+    layoutsRef.current[id] = layout;
+  }, []);
+
+  const handleDragStart = useCallback((id: string, index: number) => {
+    dragStateRef.current = { id, startIndex: index, hoverIndex: index };
+    setDraggingId(id);
+    setDragStartIndex(index);
+    setHoverIndex(index);
+    setDragTranslationY(0);
+  }, []);
+
+  const handleDragMove = useCallback((translationY: number) => {
+    const { id, startIndex } = dragStateRef.current;
+    if (!id || startIndex < 0) return;
+
+    setDragTranslationY(translationY);
+
+    const list = eventsRef.current;
+    const draggedLayout = layoutsRef.current[id];
+    if (!draggedLayout) return;
+
+    const initialCenterY = draggedLayout.y + draggedLayout.height / 2;
+    const currentCenterY = initialCenterY + translationY;
+
+    let nextHover = startIndex;
+    if (translationY > 0) {
+      for (let i = startIndex + 1; i < list.length; i++) {
+        const targetLayout = layoutsRef.current[list[i].id];
+        if (!targetLayout) continue;
+        const targetMid = targetLayout.y + targetLayout.height / 2;
+        if (currentCenterY > targetMid) {
+          nextHover = i;
+        }
+      }
+    } else if (translationY < 0) {
+      for (let i = startIndex - 1; i >= 0; i--) {
+        const targetLayout = layoutsRef.current[list[i].id];
+        if (!targetLayout) continue;
+        const targetMid = targetLayout.y + targetLayout.height / 2;
+        if (currentCenterY < targetMid) {
+          nextHover = i;
+        }
+      }
+    }
+
+    if (nextHover !== dragStateRef.current.hoverIndex) {
+      dragStateRef.current.hoverIndex = nextHover;
+      setHoverIndex(nextHover);
+    }
+  }, []);
+
+  const handleDragEnd = useCallback(() => {
+    const { id, startIndex, hoverIndex: finalIndex } = dragStateRef.current;
+    dragStateRef.current = { id: null, startIndex: -1, hoverIndex: -1 };
+    setDraggingId(null);
+    setDragStartIndex(-1);
+    setHoverIndex(-1);
+    setDragTranslationY(0);
+
+    if (!id || startIndex < 0 || finalIndex < 0 || startIndex === finalIndex) {
+      return;
+    }
+
+    const next = [...eventsRef.current];
+    if (startIndex >= next.length || finalIndex >= next.length) {
+      return;
+    }
+
+    const [moved] = next.splice(startIndex, 1);
+    next.splice(finalIndex, 0, moved);
+    void reorderEvents(next);
+  }, [reorderEvents]);
+
+  const draggedRowSpan = draggingId
+    ? (layoutsRef.current[draggingId]?.height ?? 140) + CARD_GAP
+    : 0;
+
+  const getSlotShiftY = (index: number): number => {
+    if (!draggingId || dragStartIndex < 0 || hoverIndex < 0) return 0;
+    if (index === dragStartIndex) return 0;
+    if (hoverIndex > dragStartIndex && index > dragStartIndex && index <= hoverIndex) {
+      return -draggedRowSpan;
+    }
+    if (hoverIndex < dragStartIndex && index >= hoverIndex && index < dragStartIndex) {
+      return draggedRowSpan;
+    }
+    return 0;
+  };
 
   const handleEdit = (event: EventItem) => {
     router.push({ pathname: '/event-form', params: { eventId: event.id } });
@@ -163,6 +273,20 @@ export default function EventsScreen() {
           ) : null}
         </View>
 
+        {draggingId ? (
+          <View
+            style={[
+              styles.pendingStrip,
+              { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+            ]}
+          >
+            <Text style={[styles.pendingText, { color: palette.primary }]}>
+              Drag up or down, then release to place item
+            </Text>
+            <Ionicons name="swap-vertical" size={16} color={palette.primary} />
+          </View>
+        ) : null}
+
         {!isConfigured ? (
           <Pressable
             onPress={() => router.push('/settings')}
@@ -211,28 +335,19 @@ export default function EventsScreen() {
         ) : null}
       </View>
 
-      <FlatList
-        data={filteredEvents}
-        keyExtractor={(item) => item.id}
+      <ScrollView
         contentContainerStyle={styles.listContent}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        scrollEnabled={!draggingId}
         refreshControl={
           <RefreshControl
             refreshing={isSyncing}
             onRefresh={() => void syncEvents()}
             tintColor={palette.primary}
+            enabled={!draggingId}
           />
         }
-        renderItem={({ item }) => (
-          <EventCard
-            event={item}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            onRetry={handleRetry}
-            onPreviewImage={(uri, driveUrl) => setPreviewImage({ uri, driveUrl })}
-          />
-        )}
-        ListEmptyComponent={
+      >
+        {filteredEvents.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={[styles.emptyIconWrap, { backgroundColor: palette.primarySoft }]}>
               <Ionicons name="calendar-clear-outline" size={34} color={palette.primary} />
@@ -246,8 +361,30 @@ export default function EventsScreen() {
                 : 'Tap "Add Event" to create an event with photos & audio, or pull down to sync rows from your Google Sheet.'}
             </Text>
           </View>
-        }
-      />
+        ) : (
+          <View style={styles.cardsColumn}>
+            {filteredEvents.map((item, idx) => (
+              <DraggableEventRow
+                key={item.id}
+                event={item}
+                index={idx}
+                canDrag={!isSearching && !hasValidTime(item.time)}
+                isDragging={draggingId === item.id}
+                dragTranslationY={draggingId === item.id ? dragTranslationY : 0}
+                slotShiftY={getSlotShiftY(idx)}
+                onMeasure={handleMeasure}
+                onDragStart={handleDragStart}
+                onDragMove={handleDragMove}
+                onDragEnd={handleDragEnd}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                onRetry={handleRetry}
+                onPreviewImage={(uri, driveUrl) => setPreviewImage({ uri, driveUrl })}
+              />
+            ))}
+          </View>
+        )}
+      </ScrollView>
 
       <Modal
         visible={Boolean(previewImage)}
@@ -401,8 +538,8 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
   },
-  separator: {
-    height: 12,
+  cardsColumn: {
+    gap: CARD_GAP,
   },
   emptyState: {
     alignItems: 'center',

@@ -141,3 +141,29 @@ export async function deleteEventFromSheet(
     throw new Error(data.error || 'Failed to delete event from Google Sheet.');
   }
 }
+
+export async function reorderEventsInSheet(
+  scriptUrl: string,
+  orderedIds: string[],
+  apiSecret?: string
+): Promise<void> {
+  const url = normalizeScriptUrl(scriptUrl);
+  const body = JSON.stringify({
+    action: 'reorder',
+    orderedIds,
+    secret: apiSecret?.trim() || undefined,
+  });
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8',
+    },
+    body,
+  });
+
+  const data = await parseGasJson<GasMutateResponse>(response);
+  if (!data.ok) {
+    throw new Error(data.error || 'Failed to save event order to Google Sheet.');
+  }
+}

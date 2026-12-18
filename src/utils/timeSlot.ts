@@ -244,25 +244,82 @@ export function getNearbyTimeSuggestions(
   };
 }
 
-/**
- * Sorts events chronologically by their parsed time slot (earliest first).
- * Events without a valid time are placed after scheduled events.
- */
-export function sortEventsByTime(events: EventItem[]): EventItem[] {
-  return [...events].sort((a, b) => {
-    const minA = parseTimeToMinutes(a.time);
-    const minB = parseTimeToMinutes(b.time);
+export function hasValidTime(raw?: string): boolean {
+  return parseTimeToMinutes(raw) !== null;
+}
 
-    if (minA !== null && minB !== null) {
-      if (minA !== minB) return minA - minB;
-      const timeCmp = (a.updatedAt || '').localeCompare(b.updatedAt || '');
-      if (timeCmp !== 0) return timeCmp;
-      return a.id.localeCompare(b.id);
+/**
+ * Sorts timed events chronologically while preserving the manual positions of untimed events:
+ * - Untimed items placed above/between timed items stay anchored in place.
+ * - Untimed items at the bottom (and newly added untimed items) stay at the bottom.
+ * - Editing an untimed item to add a time moves it into chronological order.
+ */
+export function sortEventsByTime(events: EventItem[], newlyAddedId?: string): EventItem[] {
+  const withTime = events.map((ev, idx) => ({
+    ev,
+    idx,
+    minutes: parseTimeToMinutes(ev.time),
+  }));
+
+  const existingWithoutNew = newlyAddedId
+    ? withTime.filter((item) => item.ev.id !== newlyAddedId)
+    : withTime;
+
+  const lastTimedExistingIdx = existingWithoutNew.reduce(
+    (last, item, idx) => (item.minutes !== null ? idx : last),
+    -1
+  );
+
+  // Determine anchor for each untimed event
+  const topUntimed: EventItem[] = [];
+  const bottomUntimed: EventItem[] = [];
+  const anchoredAfterTimed = new Map<string, EventItem[]>();
+
+  let lastSeenTimedId: string | null = null;
+  for (let i = 0; i < existingWithoutNew.length; i++) {
+    const item = existingWithoutNew[i];
+    if (item.minutes !== null) {
+      lastSeenTimedId = item.ev.id;
+      continue;
     }
 
-    if (minA !== null) return -1;
-    if (minB !== null) return 1;
-    // Keep events without a time in their existing order at the bottom
-    return 0;
-  });
+    if (i > lastTimedExistingIdx) {
+      bottomUntimed.push(item.ev);
+    } else if (lastSeenTimedId === null) {
+      topUntimed.push(item.ev);
+    } else {
+      const bucket = anchoredAfterTimed.get(lastSeenTimedId) ?? [];
+      bucket.push(item.ev);
+      anchoredAfterTimed.set(lastSeenTimedId, bucket);
+    }
+  }
+
+  const newlyAddedItem = newlyAddedId
+    ? withTime.find((item) => item.ev.id === newlyAddedId)
+    : undefined;
+
+  if (newlyAddedItem && newlyAddedItem.minutes === null) {
+    bottomUntimed.push(newlyAddedItem.ev);
+  }
+
+  const sortedTimed = withTime
+    .filter((item): item is { ev: EventItem; idx: number; minutes: number } => item.minutes !== null)
+    .sort((a, b) => {
+      if (a.minutes !== b.minutes) return a.minutes - b.minutes;
+      const timeCmp = (a.ev.updatedAt || '').localeCompare(b.ev.updatedAt || '');
+      if (timeCmp !== 0) return timeCmp;
+      return a.idx - b.idx;
+    });
+
+  const result: EventItem[] = [...topUntimed];
+  for (const timed of sortedTimed) {
+    result.push(timed.ev);
+    const attached = anchoredAfterTimed.get(timed.ev.id);
+    if (attached) {
+      result.push(...attached);
+    }
+  }
+  result.push(...bottomUntimed);
+
+  return result;
 }
