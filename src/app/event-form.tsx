@@ -29,7 +29,7 @@ import { WebView } from 'react-native-webview';
 
 import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { TimePickerModal } from '@/components/TimePickerModal';
-import { ZoomableImageModal } from '@/components/ZoomableImageModal';
+import { ViewerImageItem, ZoomableImageModal } from '@/components/ZoomableImageModal';
 import { useEvents } from '@/context/EventContext';
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { usePalette } from '@/theme/palette';
@@ -87,7 +87,7 @@ export default function EventFormScreen() {
   const [participants, setParticipants] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [isPlayingYoutube, setIsPlayingYoutube] = useState(false);
-  const [viewerImage, setViewerImage] = useState<{ uri: string; driveUrl?: string } | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [imageEntries, setImageEntries] = useState<ImageEntry[]>([]);
   const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
@@ -281,6 +281,16 @@ export default function EventFormScreen() {
       prev.includes(entryId) ? prev.filter((id) => id !== entryId) : [...prev, entryId]
     );
   };
+
+  const viewerImages: ViewerImageItem[] = useMemo(
+    () =>
+      imageEntries.map((entry) =>
+        entry.kind === 'remote'
+          ? { uri: entry.displayUri, driveUrl: entry.url }
+          : { uri: entry.attachment.uri }
+      ),
+    [imageEntries]
+  );
 
   const handleShareImages = async () => {
     const targets =
@@ -945,7 +955,7 @@ export default function EventFormScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.imageCarousel}
             >
-              {imageEntries.map((entry) => {
+              {imageEntries.map((entry, idx) => {
                 const uri = entry.kind === 'remote' ? entry.displayUri : entry.attachment.uri;
                 const driveUrl = entry.kind === 'remote' ? entry.url : undefined;
                 const isSelectionMode = selectedImageIds.length > 0;
@@ -964,7 +974,7 @@ export default function EventFormScreen() {
                         if (isSelectionMode) {
                           toggleImageSelection(entry.id);
                         } else {
-                          setViewerImage({ uri, driveUrl });
+                          setViewerIndex(idx);
                         }
                       }}
                       onLongPress={() => {
@@ -1048,10 +1058,10 @@ export default function EventFormScreen() {
       />
 
       <ZoomableImageModal
-        visible={Boolean(viewerImage)}
-        imageUri={viewerImage?.uri}
-        driveUrl={viewerImage?.driveUrl}
-        onClose={() => setViewerImage(null)}
+        visible={viewerIndex !== null}
+        images={viewerImages}
+        initialIndex={viewerIndex ?? 0}
+        onClose={() => setViewerIndex(null)}
         onOpenDrive={(url) => void WebBrowser.openBrowserAsync(url)}
       />
     </KeyboardAvoidingView>

@@ -18,10 +18,15 @@ import {
 
 import { usePalette } from '@/theme/palette';
 
+export interface ViewerImageItem {
+  uri: string;
+  driveUrl?: string;
+}
+
 interface ZoomableImageModalProps {
   visible: boolean;
-  imageUri?: string;
-  driveUrl?: string;
+  images: ViewerImageItem[];
+  initialIndex: number;
   onClose: () => void;
   onOpenDrive?: (url: string) => void;
 }
@@ -31,8 +36,8 @@ const MAX_SCALE = 4;
 
 export function ZoomableImageModal({
   visible,
-  imageUri,
-  driveUrl,
+  images,
+  initialIndex,
   onClose,
   onOpenDrive,
 }: ZoomableImageModalProps) {
@@ -50,7 +55,26 @@ export function ZoomableImageModal({
   const baseTxRef = useRef(0);
   const baseTyRef = useRef(0);
 
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [displayScale, setDisplayScale] = useState(1);
+
+  const totalImages = images.length;
+  const currentIndexRef = useRef(0);
+  currentIndexRef.current = currentIndex;
+
+  const totalImagesRef = useRef(0);
+  totalImagesRef.current = totalImages;
+
+  const resetTransformImmediate = useCallback(() => {
+    currentScaleRef.current = 1;
+    baseScaleRef.current = 1;
+    currentTxRef.current = 0;
+    currentTyRef.current = 0;
+    scaleAnim.setValue(1);
+    txAnim.setValue(0);
+    tyAnim.setValue(0);
+    setDisplayScale(1);
+  }, [scaleAnim, txAnim, tyAnim]);
 
   const animateTo = useCallback(
     (nextScale: number, nextTx: number, nextTy: number) => {
@@ -85,16 +109,23 @@ export function ZoomableImageModal({
 
   useEffect(() => {
     if (visible) {
-      currentScaleRef.current = 1;
-      baseScaleRef.current = 1;
-      currentTxRef.current = 0;
-      currentTyRef.current = 0;
-      scaleAnim.setValue(1);
-      txAnim.setValue(0);
-      tyAnim.setValue(0);
-      setDisplayScale(1);
+      const safeIdx =
+        totalImages > 0 ? Math.min(Math.max(0, initialIndex), totalImages - 1) : 0;
+      setCurrentIndex(safeIdx);
+      resetTransformImmediate();
     }
-  }, [visible, scaleAnim, txAnim, tyAnim]);
+  }, [visible, initialIndex, totalImages, resetTransformImmediate]);
+
+  const stepImage = useCallback(
+    (delta: number) => {
+      const count = totalImagesRef.current;
+      if (count <= 1) return;
+      const nextIdx = (currentIndexRef.current + delta + count) % count;
+      setCurrentIndex(nextIdx);
+      resetTransformImmediate();
+    },
+    [resetTransformImmediate]
+  );
 
   const gesture = useMemo(() => {
     const pinch = Gesture.Pinch()
@@ -127,7 +158,12 @@ export function ZoomableImageModal({
         baseTyRef.current = currentTyRef.current;
       })
       .onUpdate((e) => {
-        if (currentScaleRef.current <= 1.02) return;
+        if (currentScaleRef.current <= 1.02) {
+          if (totalImagesRef.current > 1) {
+            txAnim.setValue(e.translationX * 0.75);
+          }
+          return;
+        }
         const maxX = ((currentScaleRef.current - 1) * winWidth) / 2;
         const maxY = ((currentScaleRef.current - 1) * (winHeight * 0.7)) / 2;
         const nextTx = Math.max(-maxX, Math.min(maxX, baseTxRef.current + e.translationX));
@@ -136,6 +172,21 @@ export function ZoomableImageModal({
         currentTyRef.current = nextTy;
         txAnim.setValue(nextTx);
         tyAnim.setValue(nextTy);
+      })
+      .onFinalize((e, success) => {
+        if (currentScaleRef.current <= 1.02) {
+          if (success && totalImagesRef.current > 1) {
+            if (e.translationX < -55 || e.velocityX < -450) {
+              stepImage(1);
+              return;
+            }
+            if (e.translationX > 55 || e.velocityX > 450) {
+              stepImage(-1);
+              return;
+            }
+          }
+          animateTo(1, 0, 0);
+        }
       });
 
     const doubleTap = Gesture.Tap()
@@ -150,7 +201,7 @@ export function ZoomableImageModal({
       });
 
     return Gesture.Simultaneous(pinch, pan, doubleTap);
-  }, [animateTo, scaleAnim, txAnim, tyAnim, winHeight, winWidth]);
+  }, [animateTo, scaleAnim, stepImage, txAnim, tyAnim, winHeight, winWidth]);
 
   const handleZoomStep = (delta: number) => {
     const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, currentScaleRef.current + delta));
@@ -161,9 +212,11 @@ export function ZoomableImageModal({
     }
   };
 
+  const activeImage = images[currentIndex];
+
   return (
     <Modal
-      visible={visible && Boolean(imageUri)}
+      visible={visible && Boolean(activeImage)}
       transparent
       animationType="fade"
       onRequestClose={onClose}
@@ -194,6 +247,14 @@ export function ZoomableImageModal({
             </Pressable>
           </View>
 
+          {totalImages > 1 ? (
+            <View style={styles.counterPill}>
+              <Text style={styles.counterText}>
+                {currentIndex + 1} / {totalImages}
+              </Text>
+            </View>
+          ) : null}
+
           <Pressable
             onPress={onClose}
             style={styles.closeBtn}
@@ -217,22 +278,45 @@ export function ZoomableImageModal({
                 },
               ]}
             >
-              {imageUri ? (
+              {activeImage ? (
                 <Image
-                  source={{ uri: imageUri }}
+                  source={{ uri: activeImage.uri }}
                   style={styles.fullImage}
                   resizeMode="contain"
                 />
               ) : null}
             </Animated.View>
           </GestureDetector>
+
+          {totalImages > 1 ? (
+            <>
+              <Pressable
+                onPress={() => stepImage(-1)}
+                style={[styles.navArrow, styles.navArrowLeft]}
+                accessibilityLabel="Previous image"
+              >
+                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+              </Pressable>
+              <Pressable
+                onPress={() => stepImage(1)}
+                style={[styles.navArrow, styles.navArrowRight]}
+                accessibilityLabel="Next image"
+              >
+                <Ionicons name="chevron-forward" size={24} color="#FFFFFF" />
+              </Pressable>
+            </>
+          ) : null}
         </View>
 
         <View style={styles.bottomBar}>
-          <Text style={styles.hintText}>Pinch or double-tap to zoom</Text>
-          {driveUrl && onOpenDrive ? (
+          <Text style={styles.hintText}>
+            {totalImages > 1
+              ? 'Swipe left/right for next • Pinch or double-tap to zoom'
+              : 'Pinch or double-tap to zoom'}
+          </Text>
+          {activeImage?.driveUrl && onOpenDrive ? (
             <Pressable
-              onPress={() => onOpenDrive(driveUrl)}
+              onPress={() => onOpenDrive(activeImage.driveUrl!)}
               style={[styles.openDriveBtn, { backgroundColor: palette.primary }]}
             >
               <Ionicons name="open-outline" size={18} color="#FFFFFF" />
@@ -286,6 +370,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
+  counterPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  counterText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
   closeBtn: {
     width: 42,
     height: 42,
@@ -310,6 +406,24 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  navArrow: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -22,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 15,
+  },
+  navArrowLeft: {
+    left: 12,
+  },
+  navArrowRight: {
+    right: 12,
+  },
   bottomBar: {
     position: 'absolute',
     bottom: 36,
@@ -322,6 +436,7 @@ const styles = StyleSheet.create({
   hintText: {
     color: 'rgba(255, 255, 255, 0.65)',
     fontSize: 12,
+    textAlign: 'center',
   },
   openDriveBtn: {
     flexDirection: 'row',
