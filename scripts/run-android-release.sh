@@ -19,6 +19,19 @@ if [ ! -d "android" ]; then
   npx expo prebuild --platform android
 fi
 
+if [ -z "${ANDROID_HOME:-}" ]; then
+  if [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "${ANDROID_SDK_ROOT}" ]; then
+    export ANDROID_HOME="${ANDROID_SDK_ROOT}"
+  elif [ -d "${HOME}/Library/Android/sdk" ]; then
+    export ANDROID_HOME="${HOME}/Library/Android/sdk"
+  fi
+fi
+
+if [ ! -f "android/local.properties" ] && [ -n "${ANDROID_HOME:-}" ]; then
+  echo "Writing android/local.properties with sdk.dir=${ANDROID_HOME}..."
+  printf 'sdk.dir=%s\n' "${ANDROID_HOME}" > android/local.properties
+fi
+
 echo "Building and installing release APK on device ${DEVICE_SERIAL}..."
 ./android/gradlew -p android installRelease
 
