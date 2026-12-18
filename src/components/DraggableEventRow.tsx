@@ -6,6 +6,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { EventCard } from '@/components/EventCard';
 import { usePalette } from '@/theme/palette';
 import { EventItem } from '@/types/event';
+import { hasValidTime } from '@/utils/timeSlot';
 
 const DELETE_ACTION_WIDTH = 88;
 const FULL_SWIPE_THRESHOLD = -155;
@@ -13,6 +14,9 @@ const FULL_SWIPE_THRESHOLD = -155;
 interface DraggableEventRowProps {
   event: EventItem;
   index: number;
+  isFirst: boolean;
+  isLast: boolean;
+  isNextUpcoming: boolean;
   canDrag: boolean;
   isDragging: boolean;
   dragTranslationY: number;
@@ -30,6 +34,9 @@ interface DraggableEventRowProps {
 export function DraggableEventRow({
   event,
   index,
+  isFirst,
+  isLast,
+  isNextUpcoming,
   canDrag,
   isDragging,
   dragTranslationY,
@@ -152,6 +159,9 @@ export function DraggableEventRow({
   };
 
   const translateY = isDragging ? dragTranslationY : slotShiftY;
+  const isCompleted = Boolean(event.completed);
+  const isTimed = hasValidTime(event.time);
+  const lineColor = isCompleted ? palette.successSoft : palette.border;
 
   return (
     <View
@@ -164,37 +174,139 @@ export function DraggableEventRow({
         },
       ]}
     >
-      {showDeleteBg && !isDragging ? (
-        <View style={[styles.deleteBackdrop, { backgroundColor: palette.danger }]}>
-          <Pressable
-            onPress={handleDeletePress}
-            style={styles.deleteAction}
-            accessibilityLabel="Delete event"
-          >
-            <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.deleteText}>Delete</Text>
-          </Pressable>
-        </View>
-      ) : null}
+      {/* Vertical Timeline Rail */}
+      <View style={styles.timelineRail}>
+        <View
+          style={[
+            styles.railSegmentTop,
+            { backgroundColor: isFirst || isDragging ? 'transparent' : lineColor },
+          ]}
+        />
 
-      <GestureDetector gesture={gesture}>
-        <Animated.View style={{ transform: [{ translateX: swipeAnim }] }}>
-          <EventCard
-            event={event}
-            isDraggable={canDrag}
-            isDragging={isDragging}
-            onPress={handleCardPress}
-            onToggleCompleted={onToggleCompleted}
-            onRetry={onRetry}
+        {isCompleted ? (
+          <View style={[styles.nodeCompleted, { backgroundColor: palette.success }]}>
+            <Ionicons name="checkmark" size={10} color="#FFFFFF" />
+          </View>
+        ) : isNextUpcoming ? (
+          <View
+            style={[
+              styles.nodeNextHalo,
+              { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+            ]}
+          >
+            <View style={[styles.nodeNextDot, { backgroundColor: palette.primary }]} />
+          </View>
+        ) : isTimed ? (
+          <View
+            style={[
+              styles.nodeTimed,
+              { backgroundColor: palette.card, borderColor: palette.primary },
+            ]}
           />
-        </Animated.View>
-      </GestureDetector>
+        ) : (
+          <View
+            style={[
+              styles.nodeUntimed,
+              { backgroundColor: palette.bg, borderColor: palette.textMuted },
+            ]}
+          />
+        )}
+
+        <View
+          style={[
+            styles.railSegmentBottom,
+            { backgroundColor: isLast || isDragging ? 'transparent' : lineColor },
+          ]}
+        />
+      </View>
+
+      {/* Swipeable + Draggable Event Card */}
+      <View style={styles.cardSlot}>
+        {showDeleteBg && !isDragging ? (
+          <View style={[styles.deleteBackdrop, { backgroundColor: palette.danger }]}>
+            <Pressable
+              onPress={handleDeletePress}
+              style={styles.deleteAction}
+              accessibilityLabel="Delete event"
+            >
+              <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.deleteText}>Delete</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <GestureDetector gesture={gesture}>
+          <Animated.View style={{ transform: [{ translateX: swipeAnim }] }}>
+            <EventCard
+              event={event}
+              isDraggable={canDrag}
+              isDragging={isDragging}
+              isNextUpcoming={isNextUpcoming}
+              onPress={handleCardPress}
+              onToggleCompleted={onToggleCompleted}
+              onRetry={onRetry}
+            />
+          </Animated.View>
+        </GestureDetector>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingVertical: 6,
+    gap: 10,
+  },
+  timelineRail: {
+    width: 22,
+    alignItems: 'center',
+  },
+  railSegmentTop: {
+    width: 2,
+    height: 20,
+  },
+  railSegmentBottom: {
+    width: 2,
+    flex: 1,
+  },
+  nodeCompleted: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nodeNextHalo: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nodeNextDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  nodeTimed: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2.5,
+  },
+  nodeUntimed: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+  },
+  cardSlot: {
+    flex: 1,
     position: 'relative',
     borderRadius: 16,
   },

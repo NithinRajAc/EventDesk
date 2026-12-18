@@ -11,6 +11,7 @@ interface EventCardProps {
   event: EventItem;
   isDraggable?: boolean;
   isDragging?: boolean;
+  isNextUpcoming?: boolean;
   onPress: (event: EventItem) => void;
   onToggleCompleted: (event: EventItem) => void;
   onRetry: (event: EventItem) => void;
@@ -20,6 +21,7 @@ export function EventCard({
   event,
   isDraggable = false,
   isDragging = false,
+  isNextUpcoming = false,
   onPress,
   onToggleCompleted,
   onRetry,
@@ -125,7 +127,7 @@ export function EventCard({
         styles.card,
         {
           backgroundColor: palette.card,
-          borderColor: isDragging ? palette.primary : palette.border,
+          borderColor: isDragging || isNextUpcoming ? palette.primary : palette.border,
           opacity: pressed && !isDragging ? 0.94 : 1,
         },
         isDragging && styles.draggingCard,
@@ -153,8 +155,14 @@ export function EventCard({
             {event.program}
           </Text>
 
-          {(categoryMeta || event.time || isDraggable) && (
+          {(categoryMeta || event.time || isDraggable || isNextUpcoming) && (
             <View style={styles.metaLine}>
+              {isNextUpcoming ? (
+                <View style={[styles.upNextPill, { backgroundColor: palette.primarySoft }]}>
+                  <Text style={[styles.upNextText, { color: palette.primary }]}>Up Next</Text>
+                </View>
+              ) : null}
+
               {categoryMeta ? (
                 <View
                   style={[
@@ -321,6 +329,15 @@ const styles = StyleSheet.create({
   categoryPillText: {
     fontSize: 11,
     fontWeight: '700',
+  },
+  upNextPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  upNextText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   program: {
     fontSize: 17,

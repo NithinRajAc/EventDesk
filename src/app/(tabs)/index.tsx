@@ -19,9 +19,11 @@ import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { EventItem } from '@/types/event';
 import { confirmAction } from '@/utils/confirm';
-import { hasValidTime } from '@/utils/timeSlot';
-
-const CARD_GAP = 12;
+import {
+  getCurrentRoundedMinutes,
+  hasValidTime,
+  parseTimeToMinutes,
+} from '@/utils/timeSlot';
 
 export default function EventsScreen() {
   const palette = usePalette();
@@ -70,6 +72,20 @@ export default function EventsScreen() {
         (ev.category ?? '').toLowerCase().includes(q)
     );
   }, [events, query]);
+
+  const nextUpcomingId = useMemo(() => {
+    const nowMins = getCurrentRoundedMinutes(1);
+    const upcomingTimed = events.filter(
+      (ev) => !ev.completed && parseTimeToMinutes(ev.time) !== null
+    );
+    if (upcomingTimed.length === 0) {
+      return events.find((ev) => !ev.completed)?.id ?? null;
+    }
+    const nearOrFuture = upcomingTimed.find(
+      (ev) => (parseTimeToMinutes(ev.time) ?? 0) >= nowMins - 15
+    );
+    return (nearOrFuture ?? upcomingTimed[0]).id;
+  }, [events]);
 
   const handleMeasure = useCallback((id: string, layout: { y: number; height: number }) => {
     layoutsRef.current[id] = layout;
@@ -146,7 +162,7 @@ export default function EventsScreen() {
   }, [reorderEvents]);
 
   const draggedRowSpan = draggingId
-    ? (layoutsRef.current[draggingId]?.height ?? 140) + CARD_GAP
+    ? layoutsRef.current[draggingId]?.height ?? 140
     : 0;
 
   const getSlotShiftY = (index: number): number => {
@@ -368,6 +384,9 @@ export default function EventsScreen() {
                 key={item.id}
                 event={item}
                 index={idx}
+                isFirst={idx === 0}
+                isLast={idx === filteredEvents.length - 1}
+                isNextUpcoming={item.id === nextUpcomingId}
                 canDrag={!isSearching && !hasValidTime(item.time)}
                 isDragging={draggingId === item.id}
                 dragTranslationY={draggingId === item.id ? dragTranslationY : 0}
@@ -506,11 +525,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   listContent: {
-    padding: 16,
+    paddingHorizontal: 14,
+    paddingTop: 10,
     paddingBottom: 32,
   },
   cardsColumn: {
-    gap: CARD_GAP,
+    gap: 0,
   },
   emptyState: {
     alignItems: 'center',
