@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as WebBrowser from 'expo-web-browser';
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { usePalette } from '@/theme/palette';
 import { getPlayableAudioUrl } from '@/utils/driveMedia';
@@ -27,19 +28,93 @@ export function AudioPlayerBar({ sourceUri, driveShareUrl, label }: AudioPlayerB
   const player = useAudioPlayer(playableUrl);
   const status = useAudioPlayerStatus(player);
 
+  const trackWidthRef = useRef(0);
+  const scrubFractionRef = useRef<number | null>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [scrubFraction, setScrubFraction] = useState<number | null>(null);
+
+  const durationRef = useRef(0);
+  durationRef.current = status.duration;
+
   const togglePlay = () => {
     if (status.playing) {
       player.pause();
     } else {
       if (status.duration > 0 && status.currentTime >= status.duration - 0.1) {
-        player.seekTo(0);
+        void player.seekTo(0);
       }
       player.play();
     }
   };
 
-  const progress =
+  const clampFraction = useCallback((x: number): number => {
+    const width = trackWidthRef.current;
+    if (width <= 0) return 0;
+    return Math.min(1, Math.max(0, x / width));
+  }, []);
+
+  const commitSeek = useCallback((fraction: number) => {
+    const dur = durationRef.current;
+    if (dur <= 0) return;
+    const targetSec = Math.min(dur, Math.max(0, fraction * dur));
+    void player.seekTo(targetSec);
+  }, [player]);
+
+  const seekGesture = useMemo(() => {
+    const tap = Gesture.Tap()
+      .enabled(status.duration > 0)
+      .runOnJS(true)
+      .onEnd((e) => {
+        const frac = clampFraction(e.x);
+        commitSeek(frac);
+      });
+
+    const pan = Gesture.Pan()
+      .enabled(status.duration > 0)
+      .activeOffsetX([-3, 3])
+      .runOnJS(true)
+      .onStart((e) => {
+        const frac = clampFraction(e.x);
+        scrubFractionRef.current = frac;
+        setScrubFraction(frac);
+      })
+      .onUpdate((e) => {
+        const frac = clampFraction(e.x);
+        scrubFractionRef.current = frac;
+        setScrubFraction(frac);
+      })
+      .onFinalize((e, success) => {
+        const finalFrac =
+          scrubFractionRef.current ?? (success ? clampFraction(e.x) : null);
+        scrubFractionRef.current = null;
+        setScrubFraction(null);
+        if (finalFrac !== null) {
+          commitSeek(finalFrac);
+        }
+      });
+
+    return Gesture.Race(pan, tap);
+  }, [clampFraction, commitSeek, status.duration]);
+
+  const handleTrackLayout = (e: LayoutChangeEvent) => {
+    const width = e.nativeEvent.layout.width;
+    trackWidthRef.current = width;
+    setTrackWidth(width);
+  };
+
+  const liveProgress =
     status.duration > 0 ? Math.min(1, Math.max(0, status.currentTime / status.duration)) : 0;
+  const displayProgress = scrubFraction ?? liveProgress;
+  const displayTimeSec =
+    scrubFraction !== null && status.duration > 0
+      ? scrubFraction * status.duration
+      : status.currentTime;
+
+  const thumbSize = scrubFraction !== null ? 16 : 13;
+  const thumbLeft =
+    trackWidth > 0
+      ? Math.min(Math.max(0, displayProgress * trackWidth - thumbSize / 2), trackWidth - thumbSize)
+      : 0;
 
   return (
     <View
@@ -66,18 +141,45 @@ export function AudioPlayerBar({ sourceUri, driveShareUrl, label }: AudioPlayerB
             {label || 'Event Audio'}
           </Text>
           <Text style={[styles.timeText, { color: palette.textSecondary }]}>
-            {formatSeconds(status.currentTime)}
+            {formatSeconds(displayTimeSec)}
             {status.duration > 0 ? ` / ${formatSeconds(status.duration)}` : ''}
           </Text>
         </View>
-        <View style={[styles.track, { backgroundColor: palette.border }]}>
+
+        <GestureDetector gesture={seekGesture}>
           <View
-            style={[
-              styles.fill,
-              { backgroundColor: palette.primary, width: `${Math.round(progress * 100)}%` },
-            ]}
-          />
-        </View>
+            onLayout={handleTrackLayout}
+            style={styles.seekHitArea}
+            accessibilityRole="adjustable"
+            accessibilityLabel="Seek audio position"
+          >
+            <View style={[styles.track, { backgroundColor: palette.border }]}>
+              <View
+                style={[
+                  styles.fill,
+                  {
+                    backgroundColor: palette.primary,
+                    width: `${Math.round(displayProgress * 100)}%`,
+                  },
+                ]}
+              />
+            </View>
+            {status.duration > 0 && trackWidth > 0 ? (
+              <View
+                style={[
+                  styles.thumb,
+                  {
+                    backgroundColor: palette.primary,
+                    width: thumbSize,
+                    height: thumbSize,
+                    borderRadius: thumbSize / 2,
+                    left: thumbLeft,
+                  },
+                ]}
+              />
+            ) : null}
+          </View>
+        </GestureDetector>
       </View>
 
       {driveShareUrl ? (
@@ -111,7 +213,7 @@ const styles = StyleSheet.create({
   },
   meta: {
     flex: 1,
-    gap: 6,
+    gap: 2,
   },
   topRow: {
     flexDirection: 'row',
@@ -128,14 +230,29 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontVariant: ['tabular-nums'],
   },
+  seekHitArea: {
+    height: 24,
+    justifyContent: 'center',
+    position: 'relative',
+  },
   track: {
-    height: 4,
-    borderRadius: 2,
+    height: 5,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 3,
+  },
+  thumb: {
+    position: 'absolute',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 3,
   },
   externalBtn: {
     padding: 6,

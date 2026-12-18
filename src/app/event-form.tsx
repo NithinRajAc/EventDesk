@@ -34,6 +34,7 @@ import { useEvents } from '@/context/EventContext';
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { usePalette } from '@/theme/palette';
 import { MediaAttachment } from '@/types/event';
+import { confirmAction } from '@/utils/confirm';
 import {
   getDisplayImageUrl,
   inferMimeType,
@@ -251,9 +252,28 @@ export default function EventFormScreen() {
     }
   };
 
-  const removeImageEntry = (entryId: string) => {
-    setImageEntries((prev) => prev.filter((item) => item.id !== entryId));
-    setSelectedImageIds((prev) => prev.filter((id) => id !== entryId));
+  const removeSelectedImages = () => {
+    const count = selectedImageIds.length;
+    if (count === 0) return;
+
+    confirmAction(
+      'Delete Images',
+      `Remove ${count} selected ${count === 1 ? 'image' : 'images'} from this event?`,
+      'Delete',
+      () => {
+        setImageEntries((prev) => prev.filter((item) => !selectedImageIds.includes(item.id)));
+        setSelectedImageIds([]);
+      }
+    );
+  };
+
+  const handleRemoveAudio = () => {
+    confirmAction(
+      'Remove Audio',
+      'Remove the attached audio from this event?',
+      'Remove',
+      () => setNewAudio(null)
+    );
   };
 
   const toggleImageSelection = (entryId: string) => {
@@ -642,51 +662,52 @@ export default function EventFormScreen() {
                 />
               </View>
               <Pressable
-                onPress={() => setNewAudio(null)}
+                onPress={handleRemoveAudio}
                 style={[styles.removeAudioBtn, { backgroundColor: palette.dangerSoft }]}
+                accessibilityLabel="Remove audio"
               >
                 <Ionicons name="trash-outline" size={18} color={palette.danger} />
               </Pressable>
             </View>
-          ) : null}
-
-          <View style={styles.buttonRow}>
-            <Pressable
-              onPress={() => void toggleRecording()}
-              style={[
-                styles.mediaBtn,
-                {
-                  backgroundColor: recorderState.isRecording
-                    ? palette.dangerSoft
-                    : palette.primarySoft,
-                },
-              ]}
-            >
-              <Ionicons
-                name={recorderState.isRecording ? 'stop-circle-outline' : 'mic-outline'}
-                size={18}
-                color={recorderState.isRecording ? palette.danger : palette.primary}
-              />
-              <Text
+          ) : (
+            <View style={styles.buttonRow}>
+              <Pressable
+                onPress={() => void toggleRecording()}
                 style={[
-                  styles.mediaBtnText,
-                  { color: recorderState.isRecording ? palette.danger : palette.primary },
+                  styles.mediaBtn,
+                  {
+                    backgroundColor: recorderState.isRecording
+                      ? palette.dangerSoft
+                      : palette.primarySoft,
+                  },
                 ]}
               >
-                {recorderState.isRecording
-                  ? `Stop (${formatDurationMs(recorderState.durationMillis)})`
-                  : 'Record Audio'}
-              </Text>
-            </Pressable>
+                <Ionicons
+                  name={recorderState.isRecording ? 'stop-circle-outline' : 'mic-outline'}
+                  size={18}
+                  color={recorderState.isRecording ? palette.danger : palette.primary}
+                />
+                <Text
+                  style={[
+                    styles.mediaBtnText,
+                    { color: recorderState.isRecording ? palette.danger : palette.primary },
+                  ]}
+                >
+                  {recorderState.isRecording
+                    ? `Stop (${formatDurationMs(recorderState.durationMillis)})`
+                    : 'Record Audio'}
+                </Text>
+              </Pressable>
 
-            <Pressable
-              onPress={() => void pickAudioFile()}
-              style={[styles.mediaBtn, { backgroundColor: palette.primarySoft }]}
-            >
-              <Ionicons name="musical-notes-outline" size={18} color={palette.primary} />
-              <Text style={[styles.mediaBtnText, { color: palette.primary }]}>Pick File</Text>
-            </Pressable>
-          </View>
+              <Pressable
+                onPress={() => void pickAudioFile()}
+                style={[styles.mediaBtn, { backgroundColor: palette.primarySoft }]}
+              >
+                <Ionicons name="musical-notes-outline" size={18} color={palette.primary} />
+                <Text style={[styles.mediaBtnText, { color: palette.primary }]}>Pick File</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
 
         {/* 3. YouTube Video URL */}
@@ -850,22 +871,37 @@ export default function EventFormScreen() {
               </View>
             </View>
             {imageEntries.length > 0 ? (
-              <Pressable
-                onPress={() => void handleShareImages()}
-                style={styles.whatsappPill}
-                accessibilityLabel={
-                  selectedImageIds.length > 0
-                    ? `Share ${selectedImageIds.length} selected images on WhatsApp`
-                    : 'Share all images on WhatsApp'
-                }
-              >
-                <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
-                <Text style={styles.whatsappPillText}>
-                  {selectedImageIds.length > 0
-                    ? `Share (${selectedImageIds.length})`
-                    : 'Share All'}
-                </Text>
-              </Pressable>
+              <View style={styles.headerPillsRow}>
+                {selectedImageIds.length > 0 ? (
+                  <Pressable
+                    onPress={removeSelectedImages}
+                    style={[styles.deletePill, { backgroundColor: palette.dangerSoft }]}
+                    accessibilityLabel={`Delete ${selectedImageIds.length} selected images`}
+                  >
+                    <Ionicons name="trash-outline" size={14} color={palette.danger} />
+                    <Text style={[styles.deletePillText, { color: palette.danger }]}>
+                      Delete ({selectedImageIds.length})
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                <Pressable
+                  onPress={() => void handleShareImages()}
+                  style={styles.whatsappPill}
+                  accessibilityLabel={
+                    selectedImageIds.length > 0
+                      ? `Share ${selectedImageIds.length} selected images on WhatsApp`
+                      : 'Share all images on WhatsApp'
+                  }
+                >
+                  <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
+                  <Text style={styles.whatsappPillText}>
+                    {selectedImageIds.length > 0
+                      ? `Share (${selectedImageIds.length})`
+                      : 'Share All'}
+                  </Text>
+                </Pressable>
+              </View>
             ) : (
               <Text style={[styles.hint, { color: palette.textMuted }]}>Max 5 • Drive</Text>
             )}
@@ -912,6 +948,7 @@ export default function EventFormScreen() {
               {imageEntries.map((entry) => {
                 const uri = entry.kind === 'remote' ? entry.displayUri : entry.attachment.uri;
                 const driveUrl = entry.kind === 'remote' ? entry.url : undefined;
+                const isSelectionMode = selectedImageIds.length > 0;
                 const isSelected = selectedImageIds.includes(entry.id);
 
                 return (
@@ -923,34 +960,42 @@ export default function EventFormScreen() {
                     ]}
                   >
                     <Pressable
-                      onPress={() => setViewerImage({ uri, driveUrl })}
+                      onPress={() => {
+                        if (isSelectionMode) {
+                          toggleImageSelection(entry.id);
+                        } else {
+                          setViewerImage({ uri, driveUrl });
+                        }
+                      }}
+                      onLongPress={() => {
+                        if (!isSelectionMode) {
+                          setSelectedImageIds([entry.id]);
+                        } else {
+                          toggleImageSelection(entry.id);
+                        }
+                      }}
+                      delayLongPress={260}
                       style={styles.thumbPress}
                     >
                       <Image source={{ uri }} style={styles.thumbImage} resizeMode="cover" />
                     </Pressable>
 
-                    <Pressable
-                      onPress={() => toggleImageSelection(entry.id)}
-                      style={[
-                        styles.selectBadge,
-                        isSelected
-                          ? styles.selectBadgeActive
-                          : styles.selectBadgeInactive,
-                      ]}
-                      accessibilityLabel={isSelected ? 'Deselect image' : 'Select image'}
-                    >
-                      {isSelected ? (
-                        <Ionicons name="checkmark" size={14} color="#FFFFFF" />
-                      ) : null}
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => removeImageEntry(entry.id)}
-                      style={[styles.removeBadge, { backgroundColor: palette.danger }]}
-                      accessibilityLabel="Remove image"
-                    >
-                      <Ionicons name="close" size={14} color="#FFFFFF" />
-                    </Pressable>
+                    {isSelectionMode ? (
+                      <Pressable
+                        onPress={() => toggleImageSelection(entry.id)}
+                        style={[
+                          styles.selectBadge,
+                          isSelected
+                            ? styles.selectBadgeActive
+                            : styles.selectBadgeInactive,
+                        ]}
+                        accessibilityLabel={isSelected ? 'Deselect image' : 'Select image'}
+                      >
+                        {isSelected ? (
+                          <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                        ) : null}
+                      </Pressable>
+                    ) : null}
 
                     {driveUrl ? (
                       <Pressable
@@ -1056,6 +1101,23 @@ const styles = StyleSheet.create({
   },
   whatsappPillText: {
     color: '#15803D',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  headerPillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  deletePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  deletePillText: {
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1333,16 +1395,6 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     backgroundColor: 'rgba(15, 23, 42, 0.78)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  removeBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
