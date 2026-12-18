@@ -56,6 +56,68 @@ export function EventCard({
             icon: 'time' as const,
           };
 
+  if (isCompleted) {
+    return (
+      <Pressable
+        onPress={() => onPress(event)}
+        style={({ pressed }) => [
+          styles.completedCard,
+          {
+            backgroundColor: palette.cardElevated,
+            borderColor: isDragging ? palette.primary : palette.border,
+            opacity: pressed && !isDragging ? 0.85 : 0.82,
+          },
+          isDragging && styles.draggingCard,
+        ]}
+      >
+        <Pressable
+          onPress={() => onToggleCompleted(event)}
+          hitSlop={8}
+          accessibilityLabel="Mark event as not completed"
+        >
+          <Ionicons name="checkmark-circle" size={21} color={palette.success} />
+        </Pressable>
+
+        <View style={styles.completedInfo}>
+          <Text
+            style={[styles.completedTitle, { color: palette.textSecondary }]}
+            numberOfLines={1}
+          >
+            {event.program}
+          </Text>
+          {event.time || categoryMeta ? (
+            <View style={styles.completedMeta}>
+              {categoryMeta ? (
+                <Ionicons name={categoryMeta.icon} size={12} color={categoryMeta.color} />
+              ) : null}
+              {event.time ? (
+                <Text style={[styles.completedTime, { color: palette.textMuted }]}>
+                  {displayTimeOnly(event.time)}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+
+        {event.syncStatus !== 'synced' ? (
+          <Pressable
+            onPress={() => onRetry(event)}
+            style={[styles.donePill, { backgroundColor: statusConfig.bg }]}
+            accessibilityLabel="Retry sync"
+          >
+            <Text style={[styles.donePillText, { color: statusConfig.color }]}>
+              {statusConfig.label}
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={[styles.donePill, { backgroundColor: palette.successSoft }]}>
+            <Text style={[styles.donePillText, { color: palette.success }]}>Done</Text>
+          </View>
+        )}
+      </Pressable>
+    );
+  }
+
   return (
     <Pressable
       onPress={() => onPress(event)}
@@ -64,7 +126,7 @@ export function EventCard({
         {
           backgroundColor: palette.card,
           borderColor: isDragging ? palette.primary : palette.border,
-          opacity: isCompleted && !isDragging ? 0.72 : pressed && !isDragging ? 0.94 : 1,
+          opacity: pressed && !isDragging ? 0.94 : 1,
         },
         isDragging && styles.draggingCard,
       ]}
@@ -74,22 +136,18 @@ export function EventCard({
           onPress={() => onToggleCompleted(event)}
           hitSlop={8}
           style={styles.checkBtn}
-          accessibilityLabel={isCompleted ? 'Mark event as not completed' : 'Mark event as completed'}
+          accessibilityLabel="Mark event as completed"
         >
           <Ionicons
-            name={isCompleted ? 'checkmark-circle' : 'ellipse-outline'}
+            name="ellipse-outline"
             size={24}
-            color={isCompleted ? palette.success : palette.textMuted}
+            color={palette.textMuted}
           />
         </Pressable>
 
         <View style={styles.titleBlock}>
           <Text
-            style={[
-              styles.program,
-              { color: isCompleted ? palette.textSecondary : palette.text },
-              isCompleted && styles.programCompleted,
-            ]}
+            style={[styles.program, { color: palette.text }]}
             numberOfLines={2}
           >
             {event.program}
@@ -185,6 +243,45 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
+  completedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  completedInfo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  completedTitle: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    textDecorationLine: 'line-through',
+  },
+  completedMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  completedTime: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  donePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  donePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
   draggingCard: {
     borderWidth: 2,
     shadowColor: '#000000',
@@ -228,9 +325,6 @@ const styles = StyleSheet.create({
   program: {
     fontSize: 17,
     fontWeight: '700',
-  },
-  programCompleted: {
-    textDecorationLine: 'line-through',
   },
   timeRow: {
     flexDirection: 'row',

@@ -69,12 +69,12 @@ function doGet(e) {
       const rowNumber = i + 2;
 
       const program = String(row[1] || '').trim();
-      const time = String(displayRow[2] || '').trim();
+      const time = formatTimeLabel_(row[2], displayRow[2], getSheetTimeZone_(sheet));
       const participants = String(row[3] || '').trim();
       const imageUrls = parseImageLinks_(row[4]);
       const imageUrl = imageUrls.join('\n');
       const audioUrl = String(row[5] || '').trim();
-      const updatedAt = formatCellValue_(row[6]);
+      const updatedAt = formatTimestampLocal_(row[6], getSheetTimeZone_(sheet));
       const youtubeUrl = String(row[7] || '').trim();
       const category = String(row[8] || '').trim().toLowerCase();
       const completed = parseCompleted_(row[9]);
@@ -175,7 +175,7 @@ function handleCreate_(sheet, payload) {
   const program = String(payload.program || "").trim();
   const time = String(payload.time || "").trim();
   const participants = String(payload.participants || "").trim();
-  const updatedAt = new Date().toISOString();
+  const updatedAt = formatTimestampLocal_(new Date(), getSheetTimeZone_(sheet));
 
   if (!program) {
     return jsonResponse({ ok: false, error: "Program name is required." });
@@ -193,10 +193,22 @@ function handleCreate_(sheet, payload) {
   }
 
   const nextRow = sheet.getLastRow() + 1;
+  sheet.getRange(nextRow, 3).setNumberFormat("@");
   sheet
     .getRange(nextRow, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category, completed],
+      [
+        id,
+        program,
+        time,
+        participants,
+        imageUrl,
+        audioUrl,
+        updatedAt,
+        youtubeUrl,
+        category,
+        formatCompletedLabel_(completed),
+      ],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -238,9 +250,10 @@ function handleUpdate_(sheet, payload) {
     return handleCreate_(sheet, payload);
   }
 
-  const existingRow = sheet
-    .getRange(rowNumber, 1, 1, HEADERS.length)
-    .getValues()[0];
+  const existingRange = sheet.getRange(rowNumber, 1, 1, HEADERS.length);
+  const existingRow = existingRange.getValues()[0];
+  const existingDisplayRow = existingRange.getDisplayValues()[0];
+  const tz = getSheetTimeZone_(sheet);
   const program =
     payload.program !== undefined
       ? String(payload.program).trim()
@@ -248,7 +261,7 @@ function handleUpdate_(sheet, payload) {
   const time =
     payload.time !== undefined
       ? String(payload.time).trim()
-      : formatCellValue_(existingRow[2]);
+      : formatTimeLabel_(existingRow[2], existingDisplayRow[2], tz);
   const participants =
     payload.participants !== undefined
       ? String(payload.participants).trim()
@@ -277,11 +290,23 @@ function handleUpdate_(sheet, payload) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
   }
 
-  const updatedAt = new Date().toISOString();
+  const updatedAt = formatTimestampLocal_(new Date(), tz);
+  sheet.getRange(rowNumber, 3).setNumberFormat("@");
   sheet
     .getRange(rowNumber, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category, completed],
+      [
+        id,
+        program,
+        time,
+        participants,
+        imageUrl,
+        audioUrl,
+        updatedAt,
+        youtubeUrl,
+        category,
+        formatCompletedLabel_(completed),
+      ],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -410,7 +435,46 @@ function getOrInitSheet_() {
     missingRange.setFontColor("#FFFFFF");
   }
 
+  setupTimeColumnPicker_(sheet);
+
   return sheet;
+}
+
+/**
+ * Configures Column C (Time) as plain text with a 15-minute dropdown time picker
+ * so clicking a cell in Google Sheets offers readable local times without converting to 1899 UTC dates.
+ */
+function setupTimeColumnPicker_(sheet) {
+  const maxRows = Math.min(sheet.getMaxRows(), 500);
+  if (maxRows < 2) return;
+
+  const timeColRange = sheet.getRange(2, 3, maxRows - 1, 1);
+  timeColRange.setNumberFormat("@");
+
+  if (!timeColRange.getDataValidation()) {
+    const slots = [];
+    for (let mins = 6 * 60; mins < 24 * 60; mins += 15) {
+      slots.push(formatHourMinute12h_(Math.floor(mins / 60), mins % 60));
+    }
+    for (let mins = 0; mins < 6 * 60; mins += 15) {
+      slots.push(formatHourMinute12h_(Math.floor(mins / 60), mins % 60));
+    }
+
+    const timeRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(slots, true)
+      .setAllowInvalid(true)
+      .build();
+    timeColRange.setDataValidation(timeRule);
+  }
+
+  const completedColRange = sheet.getRange(2, 10, maxRows - 1, 1);
+  if (!completedColRange.getDataValidation()) {
+    const statusRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(["Upcoming", "Completed"], true)
+      .setAllowInvalid(true)
+      .build();
+    completedColRange.setDataValidation(statusRule);
+  }
 }
 
 /**
@@ -479,6 +543,10 @@ function parseCompleted_(val) {
   return str === "true" || str === "yes" || str === "done" || str === "completed" || str === "1";
 }
 
+function formatCompletedLabel_(val) {
+  return parseCompleted_(val) ? "Completed" : "Upcoming";
+}
+
 function stripDataUriPrefix_(str) {
   const commaIdx = str.indexOf(",");
   if (str.startsWith("data:") && commaIdx !== -1) {
@@ -500,6 +568,31 @@ function guessExtension_(mimeType, kind) {
   return kind === "audio" ? "m4a" : "jpg";
 }
 
+function getSheetTimeZone_(sheet) {
+  try {
+    return sheet.getParent().getSpreadsheetTimeZone();
+  } catch (err) {
+    return "Asia/Kolkata";
+  }
+}
+
+function formatTimestampLocal_(val, tz) {
+  if (val instanceof Date) {
+    if (typeof Utilities !== "undefined" && tz) {
+      return Utilities.formatDate(val, tz, "dd MMM yyyy, h:mm a");
+    }
+    return val.toISOString();
+  }
+  const str = String(val || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    const parsed = new Date(str);
+    if (!isNaN(parsed.getTime()) && typeof Utilities !== "undefined" && tz) {
+      return Utilities.formatDate(parsed, tz, "dd MMM yyyy, h:mm a");
+    }
+  }
+  return str;
+}
+
 function formatCellValue_(val) {
   if (val instanceof Date) {
     return val.toISOString();
@@ -507,12 +600,58 @@ function formatCellValue_(val) {
   return String(val || "").trim();
 }
 
-function parseTimeMinutes_(val) {
+function formatHourMinute12h_(hour24, minute) {
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return hour12 + ":" + (minute < 10 ? "0" : "") + minute + " " + period;
+}
+
+function formatTimeLabel_(rawVal, displayVal, tz) {
+  const disp = String(displayVal || "").trim();
+  if (rawVal instanceof Date) {
+    if (disp && !/^\d{4}-\d{2}-\d{2}T/.test(disp)) {
+      return disp;
+    }
+    if (typeof Utilities !== "undefined" && tz) {
+      return Utilities.formatDate(rawVal, tz, "h:mm a");
+    }
+    return formatHourMinute12h_(rawVal.getHours(), rawVal.getMinutes());
+  }
+  const str = String(disp || rawVal || "").trim();
+  if (!str) return "";
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    const parsed = new Date(str);
+    if (!isNaN(parsed.getTime())) {
+      if (typeof Utilities !== "undefined" && tz) {
+        return Utilities.formatDate(parsed, tz, "h:mm a");
+      }
+      return formatHourMinute12h_(parsed.getHours(), parsed.getMinutes());
+    }
+  }
+  return str;
+}
+
+function parseTimeMinutes_(val, tz) {
   if (val instanceof Date) {
+    if (typeof Utilities !== "undefined" && tz) {
+      const hhmm = Utilities.formatDate(val, tz, "HH:mm").split(":");
+      return Number(hhmm[0]) * 60 + Number(hhmm[1]);
+    }
     return val.getHours() * 60 + val.getMinutes();
   }
   const str = String(val || "").trim();
   if (!str) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    const isoDate = new Date(str);
+    if (!isNaN(isoDate.getTime())) {
+      if (typeof Utilities !== "undefined" && tz) {
+        const hhmm = Utilities.formatDate(isoDate, tz, "HH:mm").split(":");
+        return Number(hhmm[0]) * 60 + Number(hhmm[1]);
+      }
+      return isoDate.getHours() * 60 + isoDate.getMinutes();
+    }
+  }
 
   const twelveHour = str.match(
     /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(AM|PM)\b/i,
@@ -588,13 +727,32 @@ function sortSheetByTimeAndFindRow_(sheet, targetId, newlyAddedId) {
   const range = sheet.getRange(2, 1, lastRow - 1, HEADERS.length);
   const rows = range.getValues();
   const displayRows = range.getDisplayValues();
+  const tz = getSheetTimeZone_(sheet);
+  let cellsNormalized = false;
 
   const entries = rows.map(function (row, idx) {
+    const rawTime = row[2];
+    const cleanTime = formatTimeLabel_(rawTime, displayRows[idx][2], tz);
+    if (rawTime instanceof Date || /^\d{4}-\d{2}-\d{2}T/.test(String(rawTime || "").trim())) {
+      row[2] = cleanTime;
+      cellsNormalized = true;
+    }
+    const rawUpdated = row[6];
+    if (rawUpdated instanceof Date || /^\d{4}-\d{2}-\d{2}T/.test(String(rawUpdated || "").trim())) {
+      row[6] = formatTimestampLocal_(rawUpdated, tz);
+      cellsNormalized = true;
+    }
+    const cleanCompletedLabel = formatCompletedLabel_(row[9]);
+    if (row[9] !== cleanCompletedLabel) {
+      row[9] = cleanCompletedLabel;
+      cellsNormalized = true;
+    }
+
     return {
       idx: idx,
       id: String(row[0] || '').trim(),
       row: row,
-      minutes: parseTimeMinutes_(displayRows[idx][2] || row[2]),
+      minutes: parseTimeMinutes_(cleanTime || rawTime, tz),
       updatedAt: String(row[6] || ''),
     };
   });
@@ -675,7 +833,8 @@ function sortSheetByTimeAndFindRow_(sheet, targetId, newlyAddedId) {
     return entry.row;
   });
 
-  if (orderChanged) {
+  if (orderChanged || cellsNormalized) {
+    sheet.getRange(2, 3, lastRow - 1, 1).setNumberFormat("@");
     range.setValues(sortedRows);
   }
 
