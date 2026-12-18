@@ -31,6 +31,7 @@ import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { TimePickerModal } from '@/components/TimePickerModal';
 import { ZoomableImageModal } from '@/components/ZoomableImageModal';
 import { useEvents } from '@/context/EventContext';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { usePalette } from '@/theme/palette';
 import { MediaAttachment } from '@/types/event';
 import {
@@ -94,6 +95,36 @@ export default function EventFormScreen() {
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(audioRecorder, 300);
   const hydratedEventIdRef = useRef<string | null>(null);
+
+  const keyboardHeight = useKeyboardHeight();
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const detailsYRef = useRef(0);
+  const youtubeYRef = useRef(0);
+  const pendingScrollYRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (keyboardHeight > 0 && pendingScrollYRef.current !== null) {
+      const targetY = pendingScrollYRef.current;
+      pendingScrollYRef.current = null;
+      requestAnimationFrame(() => {
+        scrollViewRef.current?.scrollTo({
+          y: Math.max(0, targetY - 24),
+          animated: true,
+        });
+      });
+    }
+  }, [keyboardHeight]);
+
+  const scrollSectionIntoView = (sectionY: number) => {
+    if (keyboardHeight > 0) {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, sectionY - 24),
+        animated: true,
+      });
+    } else {
+      pendingScrollYRef.current = sectionY;
+    }
+  };
 
   useEffect(() => {
     if (!existingEvent) return;
@@ -409,9 +440,21 @@ export default function EventFormScreen() {
         }}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scrollViewRef}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: 40 + (Platform.OS === 'android' ? keyboardHeight : 0) },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* 1. Program, Time Slot & Participants */}
-        <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <View
+          onLayout={(e) => {
+            detailsYRef.current = e.nativeEvent.layout.y;
+          }}
+          style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}
+        >
           <Text style={[styles.label, { color: palette.text }]}>Program *</Text>
           <TextInput
             value={program}
@@ -547,6 +590,7 @@ export default function EventFormScreen() {
           <TextInput
             value={participants}
             onChangeText={setParticipants}
+            onFocus={() => scrollSectionIntoView(detailsYRef.current)}
             placeholder="e.g. Alice, Bob, Charlie"
             placeholderTextColor={palette.textMuted}
             multiline
@@ -646,7 +690,12 @@ export default function EventFormScreen() {
         </View>
 
         {/* 3. YouTube Video URL */}
-        <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <View
+          onLayout={(e) => {
+            youtubeYRef.current = e.nativeEvent.layout.y;
+          }}
+          style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}
+        >
           <View style={styles.sectionHeader}>
             <View style={styles.titleWithIcon}>
               <Ionicons name="logo-youtube" size={18} color="#EF4444" />
@@ -687,6 +736,7 @@ export default function EventFormScreen() {
                 setYoutubeUrl(text);
                 setIsPlayingYoutube(false);
               }}
+              onFocus={() => scrollSectionIntoView(youtubeYRef.current)}
               placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
               placeholderTextColor={palette.textMuted}
               autoCapitalize="none"
