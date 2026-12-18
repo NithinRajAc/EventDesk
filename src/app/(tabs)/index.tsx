@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DraggableEventRow } from '@/components/DraggableEventRow';
+import { DEFAULT_SCRIPT_URL } from '@/config/defaults';
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { EventItem } from '@/types/event';
@@ -325,7 +326,12 @@ export default function EventsScreen() {
         ) : null}
 
         {syncError ? (
-          <View
+          <Pressable
+            onPress={() => {
+              if (!DEFAULT_SCRIPT_URL) {
+                router.push('/settings');
+              }
+            }}
             style={[
               styles.banner,
               { backgroundColor: palette.dangerSoft, borderColor: palette.danger },
@@ -333,7 +339,10 @@ export default function EventsScreen() {
           >
             <Ionicons name="alert-circle-outline" size={20} color={palette.danger} />
             <Text style={[styles.errorBannerText, { color: palette.text }]}>{syncError}</Text>
-          </View>
+            {!DEFAULT_SCRIPT_URL ? (
+              <Ionicons name="chevron-forward" size={18} color={palette.textSecondary} />
+            ) : null}
+          </Pressable>
         ) : null}
 
         {pendingCount > 0 ? (

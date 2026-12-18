@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -80,6 +81,7 @@ export default function SettingsScreen() {
         type: 'success',
         message: `Connected! Synced ${result.count ?? 0} event(s) from your Google Sheet.`,
       });
+      router.replace('/');
     } else {
       setStatusBanner({
         type: 'error',

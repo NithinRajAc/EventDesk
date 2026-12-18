@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 
+import { DEFAULT_API_SECRET, DEFAULT_SCRIPT_URL } from '@/config/defaults';
 import {
   deleteEventFromSheet,
   fetchEventsFromSheet,
@@ -83,8 +84,8 @@ async function encodeImageList(
 export function EventProvider({ children }: { children: React.ReactNode }) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [settings, setSettings] = useState<AppSettings>({
-    scriptUrl: '',
-    apiSecret: '',
+    scriptUrl: DEFAULT_SCRIPT_URL,
+    apiSecret: DEFAULT_API_SECRET,
   });
   const [isHydrated, setIsHydrated] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -173,16 +174,19 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        let loadedSettings: AppSettings = { scriptUrl: '', apiSecret: '' };
+        let loadedSettings: AppSettings = {
+          scriptUrl: DEFAULT_SCRIPT_URL,
+          apiSecret: DEFAULT_API_SECRET,
+        };
         if (rawSettings) {
           const parsedSettings = JSON.parse(rawSettings) as Partial<AppSettings>;
           loadedSettings = {
-            scriptUrl: parsedSettings.scriptUrl ?? '',
-            apiSecret: parsedSettings.apiSecret ?? '',
+            scriptUrl: parsedSettings.scriptUrl?.trim() || DEFAULT_SCRIPT_URL,
+            apiSecret: parsedSettings.apiSecret?.trim() || DEFAULT_API_SECRET,
             lastSyncedAt: parsedSettings.lastSyncedAt,
           };
-          setSettings(loadedSettings);
         }
+        setSettings(loadedSettings);
 
         setIsHydrated(true);
 

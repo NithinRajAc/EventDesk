@@ -2,10 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 
+import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 
 export default function TabsLayout() {
   const palette = usePalette();
+  const { settings } = useEvents();
+  const hasScriptUrl = settings.scriptUrl.trim().length > 0;
 
   return (
     <Tabs
@@ -13,10 +16,12 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: palette.primary,
         tabBarInactiveTintColor: palette.textMuted,
-        tabBarStyle: {
-          backgroundColor: palette.card,
-          borderTopColor: palette.border,
-        },
+        tabBarStyle: hasScriptUrl
+          ? { display: 'none' }
+          : {
+              backgroundColor: palette.card,
+              borderTopColor: palette.border,
+            },
       }}
     >
       <Tabs.Screen
