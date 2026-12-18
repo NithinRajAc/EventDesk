@@ -1,11 +1,14 @@
 export type SyncStatus = 'synced' | 'pending' | 'error';
 
+export type EventCategory = 'song' | 'dance' | 'game';
+
 export interface EventItem {
   id: string;
   rowNumber?: number;
   program: string;
   time: string;
   participants: string;
+  category?: EventCategory | '';
   imageUrl?: string;
   imageUrls?: string[];
   audioUrl?: string;
@@ -34,6 +37,7 @@ export interface CreateEventInput {
   program: string;
   time: string;
   participants: string;
+  category?: EventCategory | '';
   images?: MediaAttachment[];
   keptImageUrls?: string[];
   keptLocalImageUris?: string[];

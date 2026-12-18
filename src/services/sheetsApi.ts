@@ -1,3 +1,4 @@
+import { normalizeCategory } from '@/constants/categories';
 import { EncodedMediaPayload, EventItem } from '@/types/event';
 import { parseImageUrls } from '@/utils/driveMedia';
 
@@ -67,6 +68,7 @@ export async function fetchEventsFromSheet(
     const imageUrls = parseImageUrls(ev.imageUrls?.length ? ev.imageUrls : ev.imageUrl);
     return {
       ...ev,
+      category: normalizeCategory(ev.category),
       imageUrls,
       imageUrl: imageUrls[0] ?? '',
       syncStatus: 'synced' as const,
@@ -85,6 +87,7 @@ export interface MutateEventPayload {
   program: string;
   time: string;
   participants: string;
+  category?: string;
   imageUrl?: string;
   keptImageUrls?: string[];
   audioUrl?: string;
@@ -125,6 +128,7 @@ export async function saveEventToSheet(
 
   return {
     ...data.event,
+    category: normalizeCategory(data.event.category),
     imageUrls,
     imageUrl: imageUrls[0] ?? '',
     syncStatus: 'synced',

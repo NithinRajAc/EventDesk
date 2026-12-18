@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
+import { getCategoryMeta } from '@/constants/categories';
 import { usePalette } from '@/theme/palette';
 import { EventItem } from '@/types/event';
 import { displayTimeOnly } from '@/utils/timeSlot';
@@ -22,6 +23,8 @@ export function EventCard({
   onRetry,
 }: EventCardProps) {
   const palette = usePalette();
+  const isDark = useColorScheme() === 'dark';
+  const categoryMeta = getCategoryMeta(event.category, isDark);
 
   const participantList = event.participants
     .split(',')
@@ -65,22 +68,46 @@ export function EventCard({
     >
       <View style={styles.headerRow}>
         <View style={styles.titleBlock}>
-          <Text style={[styles.program, { color: palette.text }]}>{event.program}</Text>
-          {event.time ? (
-            <View style={styles.timeRow}>
-              <Ionicons name="time-outline" size={14} color={palette.primary} />
-              <Text style={[styles.time, { color: palette.textSecondary }]}>
-                {displayTimeOnly(event.time)}
-              </Text>
+          <Text style={[styles.program, { color: palette.text }]} numberOfLines={2}>
+            {event.program}
+          </Text>
+
+          {(categoryMeta || event.time || isDraggable) && (
+            <View style={styles.metaLine}>
+              {categoryMeta ? (
+                <View
+                  style={[
+                    styles.categoryPill,
+                    {
+                      backgroundColor: categoryMeta.bg,
+                      borderColor: categoryMeta.color,
+                    },
+                  ]}
+                >
+                  <Ionicons name={categoryMeta.icon} size={13} color={categoryMeta.color} />
+                  <Text style={[styles.categoryPillText, { color: categoryMeta.color }]}>
+                    {categoryMeta.label}
+                  </Text>
+                </View>
+              ) : null}
+
+              {event.time ? (
+                <View style={styles.timeRow}>
+                  <Ionicons name="time-outline" size={14} color={palette.primary} />
+                  <Text style={[styles.time, { color: palette.textSecondary }]}>
+                    {displayTimeOnly(event.time)}
+                  </Text>
+                </View>
+              ) : isDraggable ? (
+                <View style={styles.timeRow}>
+                  <Ionicons name="reorder-three-outline" size={15} color={palette.textMuted} />
+                  <Text style={[styles.dragHint, { color: palette.textMuted }]}>
+                    No time • Hold to move
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          ) : isDraggable ? (
-            <View style={styles.timeRow}>
-              <Ionicons name="reorder-three-outline" size={15} color={palette.textMuted} />
-              <Text style={[styles.dragHint, { color: palette.textMuted }]}>
-                No time • Hold to move
-              </Text>
-            </View>
-          ) : null}
+          )}
         </View>
 
         {event.syncStatus !== 'synced' ? (
@@ -151,7 +178,26 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     flex: 1,
+    gap: 6,
+  },
+  metaLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  categoryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  categoryPillText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   program: {
     fontSize: 17,

@@ -29,6 +29,7 @@ const HEADERS = [
   "Audio Link",
   "Updated At",
   "YouTube Link",
+  "Category",
 ];
 
 /**
@@ -74,9 +75,10 @@ function doGet(e) {
       const audioUrl = String(row[5] || '').trim();
       const updatedAt = formatCellValue_(row[6]);
       const youtubeUrl = String(row[7] || '').trim();
+      const category = String(row[8] || '').trim().toLowerCase();
 
       // Skip completely blank rows
-      if (!program && !time && !participants && imageUrls.length === 0 && !audioUrl && !youtubeUrl) {
+      if (!program && !time && !participants && imageUrls.length === 0 && !audioUrl && !youtubeUrl && !category) {
         continue;
       }
 
@@ -94,6 +96,7 @@ function doGet(e) {
         program: program,
         time: time,
         participants: participants,
+        category: category,
         imageUrl: imageUrl,
         imageUrls: imageUrls,
         audioUrl: audioUrl,
@@ -179,6 +182,7 @@ function handleCreate_(sheet, payload) {
   const imageUrl = imageUrls.join("\n");
   let audioUrl = String(payload.audioUrl || "").trim();
   const youtubeUrl = String(payload.youtubeUrl || "").trim();
+  const category = String(payload.category || "").trim().toLowerCase();
 
   if (payload.audio && payload.audio.base64) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
@@ -188,7 +192,7 @@ function handleCreate_(sheet, payload) {
   sheet
     .getRange(nextRow, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl],
+      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -201,6 +205,7 @@ function handleCreate_(sheet, payload) {
       program: program,
       time: time,
       participants: participants,
+      category: category,
       imageUrl: imageUrl,
       imageUrls: imageUrls,
       audioUrl: audioUrl,
@@ -254,6 +259,10 @@ function handleUpdate_(sheet, payload) {
     payload.youtubeUrl !== undefined
       ? String(payload.youtubeUrl).trim()
       : String(existingRow[7] || "");
+  const category =
+    payload.category !== undefined
+      ? String(payload.category).trim().toLowerCase()
+      : String(existingRow[8] || "").trim().toLowerCase();
 
   if (payload.audio && payload.audio.base64) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
@@ -263,7 +272,7 @@ function handleUpdate_(sheet, payload) {
   sheet
     .getRange(rowNumber, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl],
+      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -276,6 +285,7 @@ function handleUpdate_(sheet, payload) {
       program: program,
       time: time,
       participants: participants,
+      category: category,
       imageUrl: imageUrl,
       imageUrls: imageUrls,
       audioUrl: audioUrl,

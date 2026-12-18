@@ -23,6 +23,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -30,10 +31,11 @@ import { WebView } from 'react-native-webview';
 import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { TimePickerModal } from '@/components/TimePickerModal';
 import { ViewerImageItem, ZoomableImageModal } from '@/components/ZoomableImageModal';
+import { EVENT_CATEGORIES, normalizeCategory } from '@/constants/categories';
 import { useEvents } from '@/context/EventContext';
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { usePalette } from '@/theme/palette';
-import { MediaAttachment } from '@/types/event';
+import { EventCategory, MediaAttachment } from '@/types/event';
 import { confirmAction } from '@/utils/confirm';
 import {
   getDisplayImageUrl,
@@ -72,6 +74,7 @@ function formatDurationMs(ms: number): string {
 
 export default function EventFormScreen() {
   const palette = usePalette();
+  const isDark = useColorScheme() === 'dark';
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const { events, isSaving, addEvent, updateEvent } = useEvents();
 
@@ -83,6 +86,7 @@ export default function EventFormScreen() {
   const isEditing = Boolean(existingEvent);
 
   const [program, setProgram] = useState('');
+  const [category, setCategory] = useState<EventCategory | undefined>(undefined);
   const [time, setTime] = useState('');
   const [participants, setParticipants] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
@@ -135,6 +139,7 @@ export default function EventFormScreen() {
     hydratedEventIdRef.current = existingEvent.id;
 
     setProgram(existingEvent.program);
+    setCategory(normalizeCategory(existingEvent.category));
     setTime(displayTimeOnly(existingEvent.time));
     setParticipants(existingEvent.participants);
     setYoutubeUrl(existingEvent.youtubeUrl ?? '');
@@ -432,6 +437,7 @@ export default function EventFormScreen() {
 
     const payload = {
       program: program.trim(),
+      category: category ?? ('' as const),
       time: time.trim(),
       participants: participants.trim(),
       youtubeUrl: youtubeUrl.trim(),
@@ -500,6 +506,46 @@ export default function EventFormScreen() {
               },
             ]}
           />
+
+          <View style={styles.categoryHeader}>
+            <Text style={[styles.label, { color: palette.text }]}>Category</Text>
+            <Text style={[styles.hint, { color: palette.textMuted }]}>Optional</Text>
+          </View>
+          <View style={styles.categoryRow}>
+            {EVENT_CATEGORIES.map((cat) => {
+              const active = category === cat.id;
+              const accentColor = isDark ? cat.darkColor : cat.color;
+              const softBg = isDark ? cat.darkBg : cat.bg;
+
+              return (
+                <Pressable
+                  key={cat.id}
+                  onPress={() => setCategory((prev) => (prev === cat.id ? undefined : cat.id))}
+                  style={[
+                    styles.categoryChip,
+                    {
+                      backgroundColor: active ? softBg : palette.inputBg,
+                      borderColor: active ? accentColor : palette.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={cat.icon}
+                    size={16}
+                    color={active ? accentColor : palette.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.categoryChipText,
+                      { color: active ? accentColor : palette.textSecondary },
+                    ]}
+                  >
+                    {cat.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
           <Text style={[styles.label, { color: palette.text }]}>Time Slot</Text>
           <View style={styles.timeRow}>
@@ -1135,6 +1181,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     marginTop: 4,
+  },
+  categoryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  categoryChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
+  categoryChipText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   input: {
     borderWidth: 1,

@@ -65,7 +65,8 @@ export default function EventsScreen() {
       (ev) =>
         ev.program.toLowerCase().includes(q) ||
         ev.participants.toLowerCase().includes(q) ||
-        ev.time.toLowerCase().includes(q)
+        ev.time.toLowerCase().includes(q) ||
+        (ev.category ?? '').toLowerCase().includes(q)
     );
   }, [events, query]);
 
