@@ -7,6 +7,7 @@ import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { usePalette } from '@/theme/palette';
 import { EventItem } from '@/types/event';
 import { getDisplayImageUrl } from '@/utils/driveMedia';
+import { displayTimeOnly } from '@/utils/timeSlot';
 
 interface EventCardProps {
   event: EventItem;
@@ -53,8 +54,10 @@ export function EventCard({
           <Text style={[styles.program, { color: palette.text }]}>{event.program}</Text>
           {event.time ? (
             <View style={styles.timeRow}>
-              <Ionicons name="calendar-outline" size={14} color={palette.primary} />
-              <Text style={[styles.time, { color: palette.textSecondary }]}>{event.time}</Text>
+              <Ionicons name="time-outline" size={14} color={palette.primary} />
+              <Text style={[styles.time, { color: palette.textSecondary }]}>
+                {displayTimeOnly(event.time)}
+              </Text>
             </View>
           ) : null}
         </View>

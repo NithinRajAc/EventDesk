@@ -25,29 +25,24 @@ import {
 } from 'react-native';
 
 import { AudioPlayerBar } from '@/components/AudioPlayerBar';
+import { TimePickerModal } from '@/components/TimePickerModal';
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { MediaAttachment } from '@/types/event';
 import { getDisplayImageUrl, inferMimeType } from '@/utils/driveMedia';
+import {
+  displayTimeOnly,
+  formatMinutesToTime,
+  getCurrentRoundedMinutes,
+  getNearbyTimeSuggestions,
+  parseTimeToMinutes,
+} from '@/utils/timeSlot';
 
 function formatDurationMs(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-}
-
-function buildQuickTimePresets(): { label: string; value: string }[] {
-  const now = new Date();
-  const formatDay = (date: Date) =>
-    date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-
-  return [
-    { label: 'Now', value: `${formatDay(now)} • ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` },
-    { label: 'Today 5:00 PM', value: `${formatDay(now)} • 5:00 PM` },
-    { label: 'Tomorrow 10:00 AM', value: `${formatDay(tomorrow)} • 10:00 AM` },
-  ];
 }
 
 export default function EventFormScreen() {
@@ -65,6 +60,7 @@ export default function EventFormScreen() {
   const [program, setProgram] = useState('');
   const [time, setTime] = useState('');
   const [participants, setParticipants] = useState('');
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [newImage, setNewImage] = useState<MediaAttachment | null | undefined>(undefined);
   const [newAudio, setNewAudio] = useState<MediaAttachment | null | undefined>(undefined);
 
@@ -74,12 +70,18 @@ export default function EventFormScreen() {
   useEffect(() => {
     if (existingEvent) {
       setProgram(existingEvent.program);
-      setTime(existingEvent.time);
+      setTime(displayTimeOnly(existingEvent.time));
       setParticipants(existingEvent.participants);
     }
   }, [existingEvent]);
 
-  const timePresets = useMemo(() => buildQuickTimePresets(), []);
+  const selectedMinutes = useMemo(() => {
+    return parseTimeToMinutes(time) ?? getCurrentRoundedMinutes(5);
+  }, [time]);
+
+  const nearbySchedule = useMemo(() => {
+    return getNearbyTimeSuggestions(selectedMinutes, events, existingEvent?.id);
+  }, [selectedMinutes, events, existingEvent?.id]);
 
   const currentImagePreviewUri =
     newImage === null
@@ -249,33 +251,120 @@ export default function EventFormScreen() {
             ]}
           />
 
-          <Text style={[styles.label, { color: palette.text }]}>Time</Text>
-          <TextInput
-            value={time}
-            onChangeText={setTime}
-            placeholder="e.g. Dec 20, 2026 • 4:30 PM"
-            placeholderTextColor={palette.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: palette.inputBg,
-                borderColor: palette.border,
-                color: palette.text,
-              },
-            ]}
-          />
-
-          <View style={styles.presetsRow}>
-            {timePresets.map((preset) => (
-              <Pressable
-                key={preset.label}
-                onPress={() => setTime(preset.value)}
-                style={[styles.presetChip, { backgroundColor: palette.cardElevated }]}
+          <Text style={[styles.label, { color: palette.text }]}>Time Slot</Text>
+          <View style={styles.timeRow}>
+            <Pressable
+              onPress={() => setTimePickerOpen(true)}
+              style={[
+                styles.timePickerBtn,
+                {
+                  backgroundColor: palette.inputBg,
+                  borderColor: palette.border,
+                },
+              ]}
+            >
+              <Ionicons name="time-outline" size={18} color={palette.primary} />
+              <Text
+                style={[
+                  styles.timePickerText,
+                  { color: time ? palette.text : palette.textMuted },
+                ]}
               >
-                <Text style={[styles.presetText, { color: palette.primary }]}>{preset.label}</Text>
-              </Pressable>
-            ))}
+                {time || 'Tap to pick time (e.g. 10:30 AM)'}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={palette.textMuted} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => setTime(formatMinutesToTime(getCurrentRoundedMinutes(5)))}
+              style={[styles.nowQuickBtn, { backgroundColor: palette.primarySoft }]}
+            >
+              <Text style={[styles.nowQuickText, { color: palette.primary }]}>Now</Text>
+            </Pressable>
           </View>
+
+          {(nearbySchedule.above ||
+            nearbySchedule.below ||
+            nearbySchedule.atSameTime.length > 0) && (
+            <View
+              style={[
+                styles.nearbyCard,
+                { backgroundColor: palette.cardElevated, borderColor: palette.border },
+              ]}
+            >
+              {nearbySchedule.above ? (
+                <View style={styles.nearbyRow}>
+                  <Ionicons name="arrow-up-circle-outline" size={14} color={palette.primary} />
+                  <Text style={[styles.nearbyText, { color: palette.textSecondary }]} numberOfLines={1}>
+                    Above: <Text style={styles.nearbyBold}>{nearbySchedule.above.event.program}</Text> •{' '}
+                    {nearbySchedule.above.formattedTime}
+                  </Text>
+                </View>
+              ) : null}
+
+              {nearbySchedule.atSameTime.length > 0 ? (
+                <View style={styles.nearbyRow}>
+                  <Ionicons name="alert-circle-outline" size={14} color={palette.warning} />
+                  <Text style={[styles.nearbyText, { color: palette.warning }]} numberOfLines={1}>
+                    Same slot as {nearbySchedule.atSameTime.map((e) => e.program).join(', ')}
+                  </Text>
+                </View>
+              ) : null}
+
+              {nearbySchedule.below ? (
+                <View style={styles.nearbyRow}>
+                  <Ionicons name="arrow-down-circle-outline" size={14} color={palette.primary} />
+                  <Text style={[styles.nearbyText, { color: palette.textSecondary }]} numberOfLines={1}>
+                    Below: <Text style={styles.nearbyBold}>{nearbySchedule.below.event.program}</Text> •{' '}
+                    {nearbySchedule.below.formattedTime}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          )}
+
+          {nearbySchedule.suggestions.length > 0 ? (
+            <View style={styles.suggestionsWrap}>
+              <Text style={[styles.suggestionsTitle, { color: palette.textMuted }]}>
+                Suggested times near existing events
+              </Text>
+              <View style={styles.presetsRow}>
+                {nearbySchedule.suggestions.map((suggestion) => {
+                  const selected = time === suggestion.time;
+                  return (
+                    <Pressable
+                      key={`${suggestion.minutes}-${suggestion.time}`}
+                      onPress={() => setTime(suggestion.time)}
+                      style={[
+                        styles.presetChip,
+                        {
+                          backgroundColor: selected ? palette.primary : palette.cardElevated,
+                          borderColor: selected ? palette.primary : palette.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.presetTime,
+                          { color: selected ? palette.primaryText : palette.primary },
+                        ]}
+                      >
+                        {suggestion.time}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.presetHint,
+                          { color: selected ? palette.primaryText : palette.textSecondary },
+                        ]}
+                      >
+                        {suggestion.hint}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           <Text style={[styles.label, { color: palette.text }]}>Participants</Text>
           <TextInput
@@ -418,6 +507,16 @@ export default function EventFormScreen() {
           )}
         </Pressable>
       </ScrollView>
+
+      <TimePickerModal
+        visible={timePickerOpen}
+        initialMinutes={selectedMinutes}
+        onCancel={() => setTimePickerOpen(false)}
+        onConfirm={(_minutes, formattedTime) => {
+          setTime(formattedTime);
+          setTimePickerOpen(false);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -465,6 +564,64 @@ const styles = StyleSheet.create({
     minHeight: 74,
     textAlignVertical: 'top',
   },
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  timePickerBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  timePickerText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  nowQuickBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  nowQuickText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  nearbyCard: {
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 5,
+  },
+  nearbyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  nearbyText: {
+    flex: 1,
+    fontSize: 12,
+  },
+  nearbyBold: {
+    fontWeight: '700',
+  },
+  suggestionsWrap: {
+    gap: 6,
+  },
+  suggestionsTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
   presetsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -472,12 +629,19 @@ const styles = StyleSheet.create({
   },
   presetChip: {
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 1,
   },
-  presetText: {
-    fontSize: 12,
-    fontWeight: '600',
+  presetTime: {
+    fontSize: 13,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  presetHint: {
+    fontSize: 10,
+    fontWeight: '500',
   },
   buttonRow: {
     flexDirection: 'row',
