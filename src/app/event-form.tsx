@@ -34,6 +34,7 @@ import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { MediaAttachment } from '@/types/event';
 import { getDisplayImageUrl, inferMimeType } from '@/utils/driveMedia';
+import { shareMediaOnWhatsApp } from '@/utils/whatsappShare';
 import {
   displayTimeOnly,
   formatMinutesToTime,
@@ -430,7 +431,26 @@ export default function EventFormScreen() {
         <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Audio Attachment</Text>
-            <Text style={[styles.hint, { color: palette.textMuted }]}>Uploads to Google Drive</Text>
+            {currentAudioPreviewUri ? (
+              <Pressable
+                onPress={() =>
+                  void shareMediaOnWhatsApp({
+                    kind: 'audio',
+                    program,
+                    remoteUrl: newAudio === undefined ? existingEvent?.audioUrl : undefined,
+                    localUri: currentAudioPreviewUri,
+                    mimeType: newAudio?.mimeType || 'audio/mp4',
+                  })
+                }
+                style={styles.whatsappPill}
+                accessibilityLabel="Share audio on WhatsApp"
+              >
+                <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
+                <Text style={styles.whatsappPillText}>Share</Text>
+              </Pressable>
+            ) : (
+              <Text style={[styles.hint, { color: palette.textMuted }]}>Uploads to Google Drive</Text>
+            )}
           </View>
 
           {currentAudioPreviewUri ? (
@@ -497,7 +517,24 @@ export default function EventFormScreen() {
               <Ionicons name="logo-youtube" size={18} color="#EF4444" />
               <Text style={[styles.sectionTitle, { color: palette.text }]}>YouTube Video</Text>
             </View>
-            <Text style={[styles.hint, { color: palette.textMuted }]}>Optional</Text>
+            {youtubeVideoId ? (
+              <Pressable
+                onPress={() =>
+                  void shareMediaOnWhatsApp({
+                    kind: 'youtube',
+                    program,
+                    remoteUrl: getYouTubeWatchUrl(youtubeVideoId),
+                  })
+                }
+                style={styles.whatsappPill}
+                accessibilityLabel="Share YouTube video on WhatsApp"
+              >
+                <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
+                <Text style={styles.whatsappPillText}>Share</Text>
+              </Pressable>
+            ) : (
+              <Text style={[styles.hint, { color: palette.textMuted }]}>Optional</Text>
+            )}
           </View>
 
           <View
@@ -620,7 +657,26 @@ export default function EventFormScreen() {
         <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Image Attachment</Text>
-            <Text style={[styles.hint, { color: palette.textMuted }]}>Uploads to Google Drive</Text>
+            {currentImagePreviewUri ? (
+              <Pressable
+                onPress={() =>
+                  void shareMediaOnWhatsApp({
+                    kind: 'image',
+                    program,
+                    remoteUrl: newImage === undefined ? existingEvent?.imageUrl : undefined,
+                    localUri: currentImagePreviewUri,
+                    mimeType: newImage?.mimeType || 'image/jpeg',
+                  })
+                }
+                style={styles.whatsappPill}
+                accessibilityLabel="Share image on WhatsApp"
+              >
+                <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
+                <Text style={styles.whatsappPillText}>Share</Text>
+              </Pressable>
+            ) : (
+              <Text style={[styles.hint, { color: palette.textMuted }]}>Uploads to Google Drive</Text>
+            )}
           </View>
 
           <View style={styles.buttonRow}>
@@ -741,6 +797,20 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: 12,
+  },
+  whatsappPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  whatsappPillText: {
+    color: '#15803D',
+    fontSize: 12,
+    fontWeight: '700',
   },
   label: {
     fontSize: 13,

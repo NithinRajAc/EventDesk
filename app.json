@@ -48,7 +48,8 @@
           "photosPermission": "Allow EventDesk to access your photos to attach event images.",
           "cameraPermission": "Allow EventDesk to use the camera to capture event photos."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,
