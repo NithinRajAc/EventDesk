@@ -26,6 +26,7 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { AudioPlayerBar } from '@/components/AudioPlayerBar';
@@ -74,6 +75,7 @@ function formatDurationMs(ms: number): string {
 
 export default function EventFormScreen() {
   const palette = usePalette();
+  const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === 'dark';
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const { events, isSaving, addEvent, updateEvent } = useEvents();
@@ -1068,7 +1070,18 @@ export default function EventFormScreen() {
             </ScrollView>
           ) : null}
         </View>
+      </ScrollView>
 
+      <View
+        style={[
+          styles.stickyFooter,
+          {
+            backgroundColor: palette.card,
+            borderTopColor: palette.border,
+            paddingBottom: Math.max(insets.bottom, 12),
+          },
+        ]}
+      >
         <Pressable
           onPress={() => void handleSave()}
           disabled={isSaving}
@@ -1091,7 +1104,7 @@ export default function EventFormScreen() {
             </>
           )}
         </Pressable>
-      </ScrollView>
+      </View>
 
       <TimePickerModal
         visible={timePickerOpen}
@@ -1490,14 +1503,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  stickyFooter: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
   saveBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 52,
+    height: 50,
     borderRadius: 14,
-    marginTop: 4,
   },
   saveBtnText: {
     color: '#FFFFFF',
