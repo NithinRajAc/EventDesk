@@ -10,7 +10,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -33,7 +33,13 @@ import { ZoomableImageModal } from '@/components/ZoomableImageModal';
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { MediaAttachment } from '@/types/event';
-import { getDisplayImageUrl, inferMimeType } from '@/utils/driveMedia';
+import {
+  getDisplayImageUrl,
+  inferMimeType,
+  joinImageUrls,
+  MAX_EVENT_IMAGES,
+  parseImageUrls,
+} from '@/utils/driveMedia';
 import { shareMediaOnWhatsApp } from '@/utils/whatsappShare';
 import {
   displayTimeOnly,
@@ -50,6 +56,10 @@ import {
   getYouTubeWatchUrl,
   YOUTUBE_EMBED_ORIGIN,
 } from '@/utils/youtube';
+
+type ImageEntry =
+  | { kind: 'remote'; id: string; url: string; displayUri: string }
+  | { kind: 'local'; id: string; attachment: MediaAttachment; isExistingPending?: boolean };
 
 function formatDurationMs(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -75,21 +85,54 @@ export default function EventFormScreen() {
   const [participants, setParticipants] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [isPlayingYoutube, setIsPlayingYoutube] = useState(false);
-  const [imageViewerOpen, setImageViewerOpen] = useState(false);
+  const [viewerImage, setViewerImage] = useState<{ uri: string; driveUrl?: string } | null>(null);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
-  const [newImage, setNewImage] = useState<MediaAttachment | null | undefined>(undefined);
+  const [imageEntries, setImageEntries] = useState<ImageEntry[]>([]);
+  const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
   const [newAudio, setNewAudio] = useState<MediaAttachment | null | undefined>(undefined);
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(audioRecorder, 300);
+  const hydratedEventIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (existingEvent) {
-      setProgram(existingEvent.program);
-      setTime(displayTimeOnly(existingEvent.time));
-      setParticipants(existingEvent.participants);
-      setYoutubeUrl(existingEvent.youtubeUrl ?? '');
-    }
+    if (!existingEvent) return;
+    // Hydrate form state once per event so background Sheets sync (e.g. on returning
+    // from Camera/Gallery) never overwrites unsaved edits or newly picked media.
+    if (hydratedEventIdRef.current === existingEvent.id) return;
+    hydratedEventIdRef.current = existingEvent.id;
+
+    setProgram(existingEvent.program);
+    setTime(displayTimeOnly(existingEvent.time));
+    setParticipants(existingEvent.participants);
+    setYoutubeUrl(existingEvent.youtubeUrl ?? '');
+
+    const remoteUrls = parseImageUrls(existingEvent.imageUrls ?? existingEvent.imageUrl);
+    const remoteEntries: ImageEntry[] = remoteUrls.map((url, idx) => ({
+      kind: 'remote',
+      id: `remote_${idx}_${url}`,
+      url,
+      displayUri: getDisplayImageUrl(url) ?? url,
+    }));
+
+    const localUris =
+      existingEvent.localImageUris ??
+      (existingEvent.localImageUri ? [existingEvent.localImageUri] : []);
+    const localEntries: ImageEntry[] =
+      existingEvent.syncStatus !== 'synced'
+        ? localUris.slice(0, Math.max(0, MAX_EVENT_IMAGES - remoteEntries.length)).map((uri, idx) => ({
+            kind: 'local',
+            id: `local_${idx}_${uri}`,
+            isExistingPending: true,
+            attachment: {
+              uri,
+              fileName: `image_${existingEvent.id}_${idx + 1}.jpg`,
+              mimeType: inferMimeType(uri, 'image'),
+            },
+          }))
+        : [];
+
+    setImageEntries([...remoteEntries, ...localEntries].slice(0, MAX_EVENT_IMAGES));
   }, [existingEvent]);
 
   const selectedMinutes = useMemo(() => {
@@ -104,43 +147,63 @@ export default function EventFormScreen() {
   const hasYoutubeInput = youtubeUrl.trim().length > 0;
   const isYoutubeInvalid = hasYoutubeInput && !youtubeVideoId;
 
-  const currentImagePreviewUri =
-    newImage === null
-      ? undefined
-      : newImage?.uri ||
-        existingEvent?.localImageUri ||
-        getDisplayImageUrl(existingEvent?.imageUrl);
-
   const currentAudioPreviewUri =
     newAudio === null
       ? undefined
       : newAudio?.uri || existingEvent?.localAudioUri || existingEvent?.audioUrl;
 
+  const appendPickedAssets = (assets: ImagePicker.ImagePickerAsset[], prefix: string) => {
+    setImageEntries((prev) => {
+      const remaining = Math.max(0, MAX_EVENT_IMAGES - prev.length);
+      if (remaining === 0) return prev;
+      const additions: ImageEntry[] = assets.slice(0, remaining).map((asset, idx) => {
+        const fileName = asset.fileName || `${prefix}_${Date.now()}_${idx + 1}.jpg`;
+        return {
+          kind: 'local',
+          id: `picked_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+          attachment: {
+            uri: asset.uri,
+            fileName,
+            mimeType: asset.mimeType || inferMimeType(fileName, 'image'),
+            sizeBytes: asset.fileSize,
+          },
+        };
+      });
+      return [...prev, ...additions];
+    });
+  };
+
   const pickImageFromLibrary = async () => {
+    const remaining = MAX_EVENT_IMAGES - imageEntries.length;
+    if (remaining <= 0) {
+      Alert.alert('Limit Reached', `You can attach a maximum of ${MAX_EVENT_IMAGES} images.`);
+      return;
+    }
+
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Please allow photo library access to pick an image.');
+      Alert.alert('Permission Needed', 'Please allow photo library access to pick images.');
       return;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      quality: 0.7,
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+      quality: 0.65,
     });
 
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      const fileName = asset.fileName || `event_photo_${Date.now()}.jpg`;
-      setNewImage({
-        uri: asset.uri,
-        fileName,
-        mimeType: asset.mimeType || inferMimeType(fileName, 'image'),
-        sizeBytes: asset.fileSize,
-      });
+    if (!result.canceled && result.assets.length > 0) {
+      appendPickedAssets(result.assets, 'event_photo');
     }
   };
 
   const takePhoto = async () => {
+    if (imageEntries.length >= MAX_EVENT_IMAGES) {
+      Alert.alert('Limit Reached', `You can attach a maximum of ${MAX_EVENT_IMAGES} images.`);
+      return;
+    }
+
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
       Alert.alert('Permission Needed', 'Please allow camera access to take an event photo.');
@@ -149,19 +212,67 @@ export default function EventFormScreen() {
 
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
-      quality: 0.7,
+      quality: 0.65,
     });
 
     if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      const fileName = asset.fileName || `event_camera_${Date.now()}.jpg`;
-      setNewImage({
-        uri: asset.uri,
-        fileName,
-        mimeType: asset.mimeType || inferMimeType(fileName, 'image'),
-        sizeBytes: asset.fileSize,
-      });
+      appendPickedAssets([result.assets[0]], 'event_camera');
     }
+  };
+
+  const removeImageEntry = (entryId: string) => {
+    setImageEntries((prev) => prev.filter((item) => item.id !== entryId));
+    setSelectedImageIds((prev) => prev.filter((id) => id !== entryId));
+  };
+
+  const toggleImageSelection = (entryId: string) => {
+    setSelectedImageIds((prev) =>
+      prev.includes(entryId) ? prev.filter((id) => id !== entryId) : [...prev, entryId]
+    );
+  };
+
+  const handleShareImages = async () => {
+    const targets =
+      selectedImageIds.length > 0
+        ? imageEntries.filter((entry) => selectedImageIds.includes(entry.id))
+        : imageEntries;
+
+    if (targets.length === 0) return;
+
+    const remoteUrls = targets
+      .filter((entry): entry is Extract<ImageEntry, { kind: 'remote' }> => entry.kind === 'remote')
+      .map((entry) => entry.url);
+
+    const localEntries = targets.filter(
+      (entry): entry is Extract<ImageEntry, { kind: 'local' }> => entry.kind === 'local'
+    );
+
+    if (remoteUrls.length > 0 && localEntries.length === 0) {
+      await shareMediaOnWhatsApp({
+        kind: 'image',
+        program,
+        remoteUrl: joinImageUrls(remoteUrls),
+        count: remoteUrls.length,
+      });
+      return;
+    }
+
+    if (remoteUrls.length === 0 && localEntries.length > 0) {
+      await shareMediaOnWhatsApp({
+        kind: 'image',
+        program,
+        localUris: localEntries.map((e) => e.attachment.uri),
+        mimeType: localEntries[0]?.attachment.mimeType || 'image/jpeg',
+        count: localEntries.length,
+      });
+      return;
+    }
+
+    // Mix of synced Drive images and newly picked unsaved images
+    Alert.alert(
+      'Save New Images First',
+      'Some selected images have not been uploaded to Google Drive yet. Save the event first or select only uploaded images to share links.'
+    );
   };
 
   const pickAudioFile = async () => {
@@ -240,12 +351,36 @@ export default function EventFormScreen() {
       return;
     }
 
+    const keptImageUrls = imageEntries
+      .filter((entry): entry is Extract<ImageEntry, { kind: 'remote' }> => entry.kind === 'remote')
+      .map((entry) => entry.url);
+
+    const newLocalImages = imageEntries
+      .filter(
+        (entry): entry is Extract<ImageEntry, { kind: 'local' }> =>
+          entry.kind === 'local' && !entry.isExistingPending
+      )
+      .map((entry) => entry.attachment);
+
+    const keptLocalImageUris = imageEntries
+      .filter(
+        (entry): entry is Extract<ImageEntry, { kind: 'local' }> =>
+          entry.kind === 'local' && Boolean(entry.isExistingPending)
+      )
+      .map((entry) => entry.attachment.uri);
+
     const payload = {
       program: program.trim(),
       time: time.trim(),
       participants: participants.trim(),
       youtubeUrl: youtubeUrl.trim(),
-      image: newImage,
+      images: existingEvent
+        ? newLocalImages
+        : imageEntries
+            .filter((entry): entry is Extract<ImageEntry, { kind: 'local' }> => entry.kind === 'local')
+            .map((entry) => entry.attachment),
+      keptImageUrls,
+      keptLocalImageUris,
       audio: newAudio,
     };
 
@@ -653,36 +788,50 @@ export default function EventFormScreen() {
           ) : null}
         </View>
 
-        {/* 4. Image Attachment */}
+        {/* 4. Image Attachment (Up to 5) */}
         <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>Image Attachment</Text>
-            {currentImagePreviewUri ? (
+            <View style={styles.titleWithIcon}>
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>Images</Text>
+              <View style={[styles.countBadge, { backgroundColor: palette.cardElevated }]}>
+                <Text style={[styles.countBadgeText, { color: palette.textSecondary }]}>
+                  {imageEntries.length} / {MAX_EVENT_IMAGES}
+                </Text>
+              </View>
+            </View>
+            {imageEntries.length > 0 ? (
               <Pressable
-                onPress={() =>
-                  void shareMediaOnWhatsApp({
-                    kind: 'image',
-                    program,
-                    remoteUrl: newImage === undefined ? existingEvent?.imageUrl : undefined,
-                    localUri: currentImagePreviewUri,
-                    mimeType: newImage?.mimeType || 'image/jpeg',
-                  })
-                }
+                onPress={() => void handleShareImages()}
                 style={styles.whatsappPill}
-                accessibilityLabel="Share image on WhatsApp"
+                accessibilityLabel={
+                  selectedImageIds.length > 0
+                    ? `Share ${selectedImageIds.length} selected images on WhatsApp`
+                    : 'Share all images on WhatsApp'
+                }
               >
                 <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
-                <Text style={styles.whatsappPillText}>Share</Text>
+                <Text style={styles.whatsappPillText}>
+                  {selectedImageIds.length > 0
+                    ? `Share (${selectedImageIds.length})`
+                    : 'Share All'}
+                </Text>
               </Pressable>
             ) : (
-              <Text style={[styles.hint, { color: palette.textMuted }]}>Uploads to Google Drive</Text>
+              <Text style={[styles.hint, { color: palette.textMuted }]}>Max 5 • Drive</Text>
             )}
           </View>
 
           <View style={styles.buttonRow}>
             <Pressable
               onPress={() => void pickImageFromLibrary()}
-              style={[styles.mediaBtn, { backgroundColor: palette.primarySoft }]}
+              disabled={imageEntries.length >= MAX_EVENT_IMAGES}
+              style={[
+                styles.mediaBtn,
+                {
+                  backgroundColor: palette.primarySoft,
+                  opacity: imageEntries.length >= MAX_EVENT_IMAGES ? 0.45 : 1,
+                },
+              ]}
             >
               <Ionicons name="images-outline" size={18} color={palette.primary} />
               <Text style={[styles.mediaBtnText, { color: palette.primary }]}>Gallery</Text>
@@ -690,34 +839,82 @@ export default function EventFormScreen() {
 
             <Pressable
               onPress={() => void takePhoto()}
-              style={[styles.mediaBtn, { backgroundColor: palette.primarySoft }]}
+              disabled={imageEntries.length >= MAX_EVENT_IMAGES}
+              style={[
+                styles.mediaBtn,
+                {
+                  backgroundColor: palette.primarySoft,
+                  opacity: imageEntries.length >= MAX_EVENT_IMAGES ? 0.45 : 1,
+                },
+              ]}
             >
               <Ionicons name="camera-outline" size={18} color={palette.primary} />
               <Text style={[styles.mediaBtnText, { color: palette.primary }]}>Camera</Text>
             </Pressable>
           </View>
 
-          {currentImagePreviewUri ? (
-            <View style={styles.previewWrap}>
-              <Pressable onPress={() => setImageViewerOpen(true)}>
-                <Image source={{ uri: currentImagePreviewUri }} style={styles.previewImage} />
-              </Pressable>
-              {newImage === undefined && existingEvent?.imageUrl ? (
-                <Pressable
-                  onPress={() => WebBrowser.openBrowserAsync(existingEvent.imageUrl!)}
-                  style={styles.drivePill}
-                >
-                  <Ionicons name="open-outline" size={13} color="#FFFFFF" />
-                  <Text style={styles.drivePillText}>Open in Drive</Text>
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => setNewImage(null)}
-                style={[styles.removeBadge, { backgroundColor: palette.danger }]}
-              >
-                <Ionicons name="close" size={16} color="#FFFFFF" />
-              </Pressable>
-            </View>
+          {imageEntries.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.imageCarousel}
+            >
+              {imageEntries.map((entry) => {
+                const uri = entry.kind === 'remote' ? entry.displayUri : entry.attachment.uri;
+                const driveUrl = entry.kind === 'remote' ? entry.url : undefined;
+                const isSelected = selectedImageIds.includes(entry.id);
+
+                return (
+                  <View
+                    key={entry.id}
+                    style={[
+                      styles.thumbCard,
+                      isSelected && styles.thumbCardSelected,
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => setViewerImage({ uri, driveUrl })}
+                      style={styles.thumbPress}
+                    >
+                      <Image source={{ uri }} style={styles.thumbImage} resizeMode="cover" />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => toggleImageSelection(entry.id)}
+                      style={[
+                        styles.selectBadge,
+                        isSelected
+                          ? styles.selectBadgeActive
+                          : styles.selectBadgeInactive,
+                      ]}
+                      accessibilityLabel={isSelected ? 'Deselect image' : 'Select image'}
+                    >
+                      {isSelected ? (
+                        <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                      ) : null}
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => removeImageEntry(entry.id)}
+                      style={[styles.removeBadge, { backgroundColor: palette.danger }]}
+                      accessibilityLabel="Remove image"
+                    >
+                      <Ionicons name="close" size={14} color="#FFFFFF" />
+                    </Pressable>
+
+                    {driveUrl ? (
+                      <Pressable
+                        onPress={() => WebBrowser.openBrowserAsync(driveUrl)}
+                        style={styles.thumbDrivePill}
+                        accessibilityLabel="Open image in Drive"
+                      >
+                        <Ionicons name="open-outline" size={12} color="#FFFFFF" />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </ScrollView>
           ) : null}
         </View>
 
@@ -756,10 +953,10 @@ export default function EventFormScreen() {
       />
 
       <ZoomableImageModal
-        visible={imageViewerOpen}
-        imageUri={currentImagePreviewUri}
-        driveUrl={newImage === undefined ? existingEvent?.imageUrl : undefined}
-        onClose={() => setImageViewerOpen(false)}
+        visible={Boolean(viewerImage)}
+        imageUri={viewerImage?.uri}
+        driveUrl={viewerImage?.driveUrl}
+        onClose={() => setViewerImage(null)}
         onOpenDrive={(url) => void WebBrowser.openBrowserAsync(url)}
       />
     </KeyboardAvoidingView>
@@ -1023,39 +1220,79 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
-  previewWrap: {
-    position: 'relative',
-    marginTop: 4,
-  },
-  previewImage: {
-    width: '100%',
-    height: 190,
-    borderRadius: 12,
-  },
-  drivePill: {
-    position: 'absolute',
-    left: 8,
-    bottom: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(15, 23, 42, 0.8)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  countBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
     borderRadius: 999,
   },
-  drivePillText: {
-    color: '#FFFFFF',
+  countBadgeText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
-  removeBadge: {
+  imageCarousel: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingTop: 4,
+    paddingRight: 4,
+  },
+  thumbCard: {
+    position: 'relative',
+    width: 118,
+    height: 118,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  thumbCardSelected: {
+    borderColor: '#16A34A',
+  },
+  thumbPress: {
+    width: '100%',
+    height: '100%',
+  },
+  thumbImage: {
+    width: '100%',
+    height: '100%',
+  },
+  selectBadge: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: 6,
+    left: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+  },
+  selectBadgeActive: {
+    backgroundColor: '#16A34A',
+    borderColor: '#FFFFFF',
+  },
+  selectBadgeInactive: {
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    borderColor: '#FFFFFF',
+  },
+  thumbDrivePill: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
     width: 28,
     height: 28,
     borderRadius: 14,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

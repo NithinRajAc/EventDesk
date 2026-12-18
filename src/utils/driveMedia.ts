@@ -1,6 +1,33 @@
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
+export const MAX_EVENT_IMAGES = 5;
+
+/**
+ * Parses a single URL string, newline/comma-separated URLs, or array of URLs
+ * into a clean array capped at MAX_EVENT_IMAGES.
+ */
+export function parseImageUrls(raw?: string | string[]): string[] {
+  if (!raw) return [];
+  const items = Array.isArray(raw) ? raw : raw.split(/[\r\n,]+/);
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const item of items) {
+    const trimmed = String(item || '').trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+    if (result.length >= MAX_EVENT_IMAGES) break;
+  }
+
+  return result;
+}
+
+export function joinImageUrls(urls: string[]): string {
+  return parseImageUrls(urls).join('\n');
+}
+
 /**
  * Extracts a Google Drive file ID from common Drive sharing or direct URLs:
  * - https://drive.google.com/file/d/<ID>/view?usp=sharing

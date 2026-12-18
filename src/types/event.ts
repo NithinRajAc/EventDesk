@@ -7,11 +7,13 @@ export interface EventItem {
   time: string;
   participants: string;
   imageUrl?: string;
+  imageUrls?: string[];
   audioUrl?: string;
   youtubeUrl?: string;
   updatedAt: string;
   syncStatus?: SyncStatus;
   localImageUri?: string;
+  localImageUris?: string[];
   localAudioUri?: string;
 }
 
@@ -32,7 +34,9 @@ export interface CreateEventInput {
   program: string;
   time: string;
   participants: string;
-  image?: MediaAttachment | null;
+  images?: MediaAttachment[];
+  keptImageUrls?: string[];
+  keptLocalImageUris?: string[];
   audio?: MediaAttachment | null;
   youtubeUrl?: string;
 }

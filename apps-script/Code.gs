@@ -18,6 +18,8 @@ const DRIVE_FOLDER_ID = ""; // Optional: paste a Google Drive folder ID, or leav
 const DRIVE_FOLDER_NAME = "EventDesk Media";
 const API_SECRET = ""; // Optional: set a shared secret string and enter the same one in the app
 
+const MAX_IMAGES = 5;
+
 const HEADERS = [
   "ID",
   "Program",
@@ -67,13 +69,14 @@ function doGet(e) {
       const program = String(row[1] || '').trim();
       const time = String(displayRow[2] || '').trim();
       const participants = String(row[3] || '').trim();
-      const imageUrl = String(row[4] || '').trim();
+      const imageUrls = parseImageLinks_(row[4]);
+      const imageUrl = imageUrls.join('\n');
       const audioUrl = String(row[5] || '').trim();
       const updatedAt = formatCellValue_(row[6]);
       const youtubeUrl = String(row[7] || '').trim();
 
       // Skip completely blank rows
-      if (!program && !time && !participants && !imageUrl && !audioUrl && !youtubeUrl) {
+      if (!program && !time && !participants && imageUrls.length === 0 && !audioUrl && !youtubeUrl) {
         continue;
       }
 
@@ -92,6 +95,7 @@ function doGet(e) {
         time: time,
         participants: participants,
         imageUrl: imageUrl,
+        imageUrls: imageUrls,
         audioUrl: audioUrl,
         youtubeUrl: youtubeUrl,
         updatedAt: updatedAt || new Date().toISOString(),
@@ -171,13 +175,10 @@ function handleCreate_(sheet, payload) {
     return jsonResponse({ ok: false, error: "Program name is required." });
   }
 
-  let imageUrl = String(payload.imageUrl || "").trim();
+  const imageUrls = resolveImageUrls_(payload, "", id);
+  const imageUrl = imageUrls.join("\n");
   let audioUrl = String(payload.audioUrl || "").trim();
   const youtubeUrl = String(payload.youtubeUrl || "").trim();
-
-  if (payload.image && payload.image.base64) {
-    imageUrl = uploadMediaToDrive_(payload.image, "image", id);
-  }
 
   if (payload.audio && payload.audio.base64) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
@@ -201,6 +202,7 @@ function handleCreate_(sheet, payload) {
       time: time,
       participants: participants,
       imageUrl: imageUrl,
+      imageUrls: imageUrls,
       audioUrl: audioUrl,
       youtubeUrl: youtubeUrl,
       updatedAt: updatedAt,
@@ -242,10 +244,8 @@ function handleUpdate_(sheet, payload) {
       ? String(payload.participants).trim()
       : String(existingRow[3] || "");
 
-  let imageUrl =
-    payload.imageUrl !== undefined
-      ? String(payload.imageUrl).trim()
-      : String(existingRow[4] || "");
+  const imageUrls = resolveImageUrls_(payload, existingRow[4], id);
+  const imageUrl = imageUrls.join("\n");
   let audioUrl =
     payload.audioUrl !== undefined
       ? String(payload.audioUrl).trim()
@@ -254,10 +254,6 @@ function handleUpdate_(sheet, payload) {
     payload.youtubeUrl !== undefined
       ? String(payload.youtubeUrl).trim()
       : String(existingRow[7] || "");
-
-  if (payload.image && payload.image.base64) {
-    imageUrl = uploadMediaToDrive_(payload.image, "image", id);
-  }
 
   if (payload.audio && payload.audio.base64) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
@@ -281,6 +277,7 @@ function handleUpdate_(sheet, payload) {
       time: time,
       participants: participants,
       imageUrl: imageUrl,
+      imageUrls: imageUrls,
       audioUrl: audioUrl,
       youtubeUrl: youtubeUrl,
       updatedAt: updatedAt,
@@ -410,6 +407,50 @@ function findRowById_(sheet, id) {
     }
   }
   return -1;
+}
+
+function parseImageLinks_(val) {
+  if (!val) return [];
+  const rawList = Array.isArray(val) ? val : String(val).split(/[\r\n,]+/);
+  const seen = {};
+  const result = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const trimmed = String(rawList[i] || "").trim();
+    if (!trimmed || seen[trimmed]) continue;
+    seen[trimmed] = true;
+    result.push(trimmed);
+    if (result.length >= MAX_IMAGES) break;
+  }
+  return result;
+}
+
+/**
+ * Resolves kept + newly uploaded image URLs (up to MAX_IMAGES).
+ */
+function resolveImageUrls_(payload, existingCellValue, eventId) {
+  let baseUrls;
+  if (Array.isArray(payload.keptImageUrls)) {
+    baseUrls = parseImageLinks_(payload.keptImageUrls);
+  } else if (payload.imageUrl !== undefined) {
+    baseUrls = parseImageLinks_(payload.imageUrl);
+  } else {
+    baseUrls = parseImageLinks_(existingCellValue);
+  }
+
+  const newUploads = [];
+  if (Array.isArray(payload.images)) {
+    for (let i = 0; i < payload.images.length; i++) {
+      if (baseUrls.length + newUploads.length >= MAX_IMAGES) break;
+      const img = payload.images[i];
+      if (img && img.base64) {
+        newUploads.push(uploadMediaToDrive_(img, "image", eventId));
+      }
+    }
+  } else if (payload.image && payload.image.base64 && baseUrls.length < MAX_IMAGES) {
+    newUploads.push(uploadMediaToDrive_(payload.image, "image", eventId));
+  }
+
+  return baseUrls.concat(newUploads).slice(0, MAX_IMAGES);
 }
 
 function stripDataUriPrefix_(str) {

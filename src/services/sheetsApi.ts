@@ -1,4 +1,5 @@
 import { EncodedMediaPayload, EventItem } from '@/types/event';
+import { parseImageUrls } from '@/utils/driveMedia';
 
 interface GasListResponse {
   ok: boolean;
@@ -62,10 +63,15 @@ export async function fetchEventsFromSheet(
     throw new Error(data.error || 'Failed to sync events from Google Sheet.');
   }
 
-  const events = (data.events ?? []).map((ev) => ({
-    ...ev,
-    syncStatus: 'synced' as const,
-  }));
+  const events = (data.events ?? []).map((ev) => {
+    const imageUrls = parseImageUrls(ev.imageUrls?.length ? ev.imageUrls : ev.imageUrl);
+    return {
+      ...ev,
+      imageUrls,
+      imageUrl: imageUrls[0] ?? '',
+      syncStatus: 'synced' as const,
+    };
+  });
 
   return {
     events,
@@ -80,9 +86,11 @@ export interface MutateEventPayload {
   time: string;
   participants: string;
   imageUrl?: string;
+  keptImageUrls?: string[];
   audioUrl?: string;
   youtubeUrl?: string;
   image?: EncodedMediaPayload | null;
+  images?: EncodedMediaPayload[];
   audio?: EncodedMediaPayload | null;
 }
 
@@ -111,8 +119,14 @@ export async function saveEventToSheet(
     throw new Error(data.error || 'Failed to save event to Google Sheet.');
   }
 
+  const imageUrls = parseImageUrls(
+    data.event.imageUrls?.length ? data.event.imageUrls : data.event.imageUrl
+  );
+
   return {
     ...data.event,
+    imageUrls,
+    imageUrl: imageUrls[0] ?? '',
     syncStatus: 'synced',
   };
 }

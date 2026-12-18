@@ -6,7 +6,9 @@ interface ShareMediaOptions {
   program?: string;
   remoteUrl?: string;
   localUri?: string;
+  localUris?: string[];
   mimeType?: string;
+  count?: number;
 }
 
 async function openWhatsAppText(message: string): Promise<void> {
@@ -38,10 +40,19 @@ export async function shareMediaOnWhatsApp({
   program,
   remoteUrl,
   localUri,
+  localUris,
   mimeType,
+  count,
 }: ShareMediaOptions): Promise<void> {
+  const isPluralImages = kind === 'image' && (count ?? 1) > 1;
   const label =
-    kind === 'youtube' ? 'Video' : kind === 'audio' ? 'Audio' : 'Image';
+    kind === 'youtube'
+      ? 'Video'
+      : kind === 'audio'
+        ? 'Audio'
+        : isPluralImages
+          ? 'Images'
+          : 'Image';
   const titlePrefix = program?.trim() ? `${program.trim()} (${label})` : label;
 
   const cleanRemote = remoteUrl?.trim();
@@ -50,7 +61,16 @@ export async function shareMediaOnWhatsApp({
     return;
   }
 
-  if (localUri) {
+  const singleLocal = localUri || (localUris && localUris.length === 1 ? localUris[0] : undefined);
+  if (localUris && localUris.length > 1) {
+    Alert.alert(
+      'Save Event First',
+      'Save the event to upload these images to Google Drive first, or select 1 local image to share immediately.'
+    );
+    return;
+  }
+
+  if (singleLocal) {
     if (Platform.OS === 'web') {
       Alert.alert(
         'Save First to Share',
@@ -65,7 +85,7 @@ export async function shareMediaOnWhatsApp({
       return;
     }
 
-    await Sharing.shareAsync(localUri, {
+    await Sharing.shareAsync(singleLocal, {
       mimeType,
       dialogTitle: `Share ${titlePrefix} on WhatsApp`,
     });

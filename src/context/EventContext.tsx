@@ -22,7 +22,12 @@ import {
   EventItem,
   MediaAttachment,
 } from '@/types/event';
-import { readFileAsBase64 } from '@/utils/driveMedia';
+import {
+  joinImageUrls,
+  MAX_EVENT_IMAGES,
+  parseImageUrls,
+  readFileAsBase64,
+} from '@/utils/driveMedia';
 import { sortEventsByTime } from '@/utils/timeSlot';
 
 const EVENTS_STORAGE_KEY = '@eventmanager/events_v1';
@@ -64,6 +69,14 @@ async function encodeAttachment(
     fileName: attachment.fileName,
     mimeType: attachment.mimeType,
   };
+}
+
+async function encodeImageList(
+  attachments: MediaAttachment[]
+): Promise<EncodedMediaPayload[]> {
+  const limited = attachments.slice(0, MAX_EVENT_IMAGES);
+  const encoded = await Promise.all(limited.map((item) => encodeAttachment(item)));
+  return encoded.filter((item): item is EncodedMediaPayload => Boolean(item));
 }
 
 export function EventProvider({ children }: { children: React.ReactNode }) {
@@ -217,6 +230,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       const id = generateEventId();
       const now = new Date().toISOString();
       const activeSettings = settingsRef.current;
+      const newImages = (input.images ?? []).slice(0, MAX_EVENT_IMAGES);
+      const localImageUris = newImages.map((img) => img.uri);
 
       const optimisticEvent: EventItem = {
         id,
@@ -226,7 +241,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         youtubeUrl: input.youtubeUrl?.trim() || '',
         updatedAt: now,
         syncStatus: 'pending',
-        localImageUri: input.image?.uri,
+        localImageUri: localImageUris[0],
+        localImageUris,
         localAudioUri: input.audio?.uri,
       };
 
@@ -242,8 +258,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       setIsSaving(true);
       setSyncError(null);
       try {
-        const [encodedImage, encodedAudio] = await Promise.all([
-          encodeAttachment(input.image),
+        const [encodedImages, encodedAudio] = await Promise.all([
+          encodeImageList(newImages),
           encodeAttachment(input.audio),
         ]);
 
@@ -256,7 +272,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             time: optimisticEvent.time,
             participants: optimisticEvent.participants,
             youtubeUrl: optimisticEvent.youtubeUrl,
-            image: encodedImage,
+            images: encodedImages,
             audio: encodedAudio,
           },
           activeSettings.apiSecret
@@ -283,6 +299,20 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       const activeSettings = settingsRef.current;
       const now = new Date().toISOString();
 
+      const keptImageUrls = parseImageUrls(
+        input.keptImageUrls ?? existing.imageUrls ?? existing.imageUrl
+      );
+      const remainingSlots = Math.max(0, MAX_EVENT_IMAGES - keptImageUrls.length);
+      const newImages = (input.images ?? []).slice(0, remainingSlots);
+      const keptLocalUris =
+        input.keptLocalImageUris ??
+        existing.localImageUris ??
+        (existing.localImageUri ? [existing.localImageUri] : []);
+      const combinedLocalUris = [
+        ...keptLocalUris,
+        ...newImages.map((img) => img.uri),
+      ].slice(0, MAX_EVENT_IMAGES);
+
       const updatedLocal: EventItem = {
         ...existing,
         program: input.program.trim(),
@@ -290,19 +320,16 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         participants: input.participants.trim(),
         youtubeUrl: input.youtubeUrl?.trim() ?? existing.youtubeUrl ?? '',
         updatedAt: now,
-        localImageUri:
-          input.image === null
-            ? undefined
-            : input.image
-              ? input.image.uri
-              : existing.localImageUri,
+        localImageUri: combinedLocalUris[0],
+        localImageUris: combinedLocalUris,
         localAudioUri:
           input.audio === null
             ? undefined
             : input.audio
               ? input.audio.uri
               : existing.localAudioUri,
-        imageUrl: input.image === null ? '' : existing.imageUrl,
+        imageUrls: keptImageUrls,
+        imageUrl: joinImageUrls(keptImageUrls),
         audioUrl: input.audio === null ? '' : existing.audioUrl,
         syncStatus: 'pending',
       };
@@ -316,15 +343,16 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       setIsSaving(true);
       setSyncError(null);
       try {
-        const imageToEncode: MediaAttachment | undefined =
-          input.image ??
-          (existing.syncStatus !== 'synced' && !existing.imageUrl && updatedLocal.localImageUri
-            ? {
-                uri: updatedLocal.localImageUri,
-                fileName: `image_${existing.id}.jpg`,
+        const unsyncedLocals: MediaAttachment[] =
+          existing.syncStatus !== 'synced'
+            ? keptLocalUris.map((uri, idx) => ({
+                uri,
+                fileName: `image_${existing.id}_${idx + 1}.jpg`,
                 mimeType: 'image/jpeg',
-              }
-            : undefined);
+              }))
+            : [];
+
+        const imagesToEncode = [...unsyncedLocals, ...newImages].slice(0, remainingSlots);
 
         const audioToEncode: MediaAttachment | undefined =
           input.audio ??
@@ -336,8 +364,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
               }
             : undefined);
 
-        const [encodedImage, encodedAudio] = await Promise.all([
-          encodeAttachment(imageToEncode),
+        const [encodedImages, encodedAudio] = await Promise.all([
+          encodeImageList(imagesToEncode),
           encodeAttachment(audioToEncode),
         ]);
 
@@ -349,10 +377,10 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             program: updatedLocal.program,
             time: updatedLocal.time,
             participants: updatedLocal.participants,
-            imageUrl: input.image === null ? '' : existing.imageUrl,
+            keptImageUrls,
             audioUrl: input.audio === null ? '' : existing.audioUrl,
             youtubeUrl: updatedLocal.youtubeUrl,
-            image: encodedImage,
+            images: encodedImages,
             audio: encodedAudio,
           },
           activeSettings.apiSecret
@@ -387,13 +415,14 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       setIsSaving(true);
       setSyncError(null);
       try {
-        const imageMedia: MediaAttachment | undefined = event.localImageUri
-          ? {
-              uri: event.localImageUri,
-              fileName: `image_${event.id}.jpg`,
-              mimeType: 'image/jpeg',
-            }
-          : undefined;
+        const keptImageUrls = parseImageUrls(event.imageUrls ?? event.imageUrl);
+        const localUris =
+          event.localImageUris ?? (event.localImageUri ? [event.localImageUri] : []);
+        const imageList: MediaAttachment[] = localUris.map((uri, idx) => ({
+          uri,
+          fileName: `image_${event.id}_${idx + 1}.jpg`,
+          mimeType: 'image/jpeg',
+        }));
 
         const audioMedia: MediaAttachment | undefined = event.localAudioUri
           ? {
@@ -403,8 +432,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             }
           : undefined;
 
-        const [encodedImage, encodedAudio] = await Promise.all([
-          encodeAttachment(imageMedia),
+        const [encodedImages, encodedAudio] = await Promise.all([
+          encodeImageList(imageList),
           encodeAttachment(audioMedia),
         ]);
 
@@ -416,10 +445,10 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             program: event.program,
             time: event.time,
             participants: event.participants,
-            imageUrl: event.imageUrl,
+            keptImageUrls,
             audioUrl: event.audioUrl,
             youtubeUrl: event.youtubeUrl,
-            image: encodedImage,
+            images: encodedImages,
             audio: encodedAudio,
           },
           activeSettings.apiSecret
