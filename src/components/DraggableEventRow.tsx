@@ -23,6 +23,7 @@ interface DraggableEventRowProps {
   onDragEnd: () => void;
   onEdit: (event: EventItem) => void;
   onDelete: (event: EventItem) => void;
+  onToggleCompleted: (event: EventItem) => void;
   onRetry: (event: EventItem) => void;
 }
 
@@ -39,6 +40,7 @@ export function DraggableEventRow({
   onDragEnd,
   onEdit,
   onDelete,
+  onToggleCompleted,
   onRetry,
 }: DraggableEventRowProps) {
   const palette = usePalette();
@@ -182,6 +184,7 @@ export function DraggableEventRow({
             isDraggable={canDrag}
             isDragging={isDragging}
             onPress={handleCardPress}
+            onToggleCompleted={onToggleCompleted}
             onRetry={onRetry}
           />
         </Animated.View>

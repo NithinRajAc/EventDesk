@@ -34,6 +34,7 @@ export default function EventsScreen() {
     pendingCount,
     syncEvents,
     removeEvent,
+    toggleEventCompleted,
     reorderEvents,
     retryPendingEvent,
   } = useEvents();
@@ -184,6 +185,10 @@ export default function EventsScreen() {
     if (!res.ok && res.error) {
       Alert.alert('Sync Failed', res.error);
     }
+  };
+
+  const handleToggleCompleted = (event: EventItem) => {
+    void toggleEventCompleted(event);
   };
 
   const formatLastSynced = (iso?: string) => {
@@ -373,6 +378,7 @@ export default function EventsScreen() {
                 onDragEnd={handleDragEnd}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
+                onToggleCompleted={handleToggleCompleted}
                 onRetry={handleRetry}
               />
             ))}

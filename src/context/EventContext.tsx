@@ -48,6 +48,7 @@ interface EventContextValue {
     input: CreateEventInput
   ) => Promise<{ ok: boolean; synced: boolean; error?: string }>;
   removeEvent: (event: EventItem) => Promise<{ ok: boolean; error?: string }>;
+  toggleEventCompleted: (event: EventItem) => Promise<{ ok: boolean; error?: string }>;
   reorderEvents: (orderedEvents: EventItem[]) => Promise<{ ok: boolean; error?: string }>;
   retryPendingEvent: (event: EventItem) => Promise<{ ok: boolean; error?: string }>;
   updateSettings: (next: Partial<AppSettings>) => Promise<AppSettings>;
@@ -239,6 +240,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         time: input.time.trim(),
         participants: input.participants.trim(),
         category: input.category ?? '',
+        completed: Boolean(input.completed),
         youtubeUrl: input.youtubeUrl?.trim() || '',
         updatedAt: now,
         syncStatus: 'pending',
@@ -273,6 +275,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             time: optimisticEvent.time,
             participants: optimisticEvent.participants,
             category: optimisticEvent.category,
+            completed: optimisticEvent.completed,
             youtubeUrl: optimisticEvent.youtubeUrl,
             images: encodedImages,
             audio: encodedAudio,
@@ -321,6 +324,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         time: input.time.trim(),
         participants: input.participants.trim(),
         category: input.category !== undefined ? input.category : existing.category,
+        completed: input.completed !== undefined ? input.completed : Boolean(existing.completed),
         youtubeUrl: input.youtubeUrl?.trim() ?? existing.youtubeUrl ?? '',
         updatedAt: now,
         localImageUri: combinedLocalUris[0],
@@ -381,6 +385,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             time: updatedLocal.time,
             participants: updatedLocal.participants,
             category: updatedLocal.category ?? '',
+            completed: Boolean(updatedLocal.completed),
             keptImageUrls,
             audioUrl: input.audio === null ? '' : existing.audioUrl,
             youtubeUrl: updatedLocal.youtubeUrl,
@@ -450,6 +455,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             time: event.time,
             participants: event.participants,
             category: event.category ?? '',
+            completed: Boolean(event.completed),
             keptImageUrls,
             audioUrl: event.audioUrl,
             youtubeUrl: event.youtubeUrl,
@@ -528,6 +534,42 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     [persistSettings]
   );
 
+  const toggleEventCompleted = useCallback(
+    async (event: EventItem) => {
+      const nextCompleted = !event.completed;
+      const optimisticList = eventsRef.current.map((e) =>
+        e.id === event.id ? { ...e, completed: nextCompleted } : e
+      );
+      await persistEvents(optimisticList);
+
+      const activeSettings = settingsRef.current;
+      if (!activeSettings.scriptUrl.trim() || event.syncStatus !== 'synced') {
+        return { ok: true };
+      }
+
+      try {
+        const saved = await saveEventToSheet(
+          activeSettings.scriptUrl,
+          {
+            action: 'update',
+            id: event.id,
+            completed: nextCompleted,
+          },
+          activeSettings.apiSecret
+        );
+        const syncedList = eventsRef.current.map((e) => (e.id === event.id ? saved : e));
+        await persistEvents(syncedList);
+        await persistSettings({ ...activeSettings, lastSyncedAt: new Date().toISOString() });
+        return { ok: true };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to update status.';
+        setSyncError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [persistEvents, persistSettings]
+  );
+
   const pendingCount = events.filter((e) => e.syncStatus !== 'synced').length;
 
   return (
@@ -544,6 +586,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         addEvent,
         updateEvent,
         removeEvent,
+        toggleEventCompleted,
         reorderEvents,
         retryPendingEvent,
         updateSettings,

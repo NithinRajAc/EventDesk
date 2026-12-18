@@ -47,6 +47,12 @@ async function parseGasJson<T>(response: Response): Promise<T> {
   }
 }
 
+function parseCompletedFlag(val: unknown): boolean {
+  if (typeof val === 'boolean') return val;
+  const str = String(val ?? '').trim().toLowerCase();
+  return str === 'true' || str === 'yes' || str === 'done' || str === 'completed' || str === '1';
+}
+
 export async function fetchEventsFromSheet(
   scriptUrl: string,
   apiSecret?: string
@@ -69,6 +75,7 @@ export async function fetchEventsFromSheet(
     return {
       ...ev,
       category: normalizeCategory(ev.category),
+      completed: parseCompletedFlag(ev.completed),
       imageUrls,
       imageUrl: imageUrls[0] ?? '',
       syncStatus: 'synced' as const,
@@ -84,10 +91,11 @@ export async function fetchEventsFromSheet(
 export interface MutateEventPayload {
   action: 'create' | 'update';
   id: string;
-  program: string;
-  time: string;
-  participants: string;
+  program?: string;
+  time?: string;
+  participants?: string;
   category?: string;
+  completed?: boolean;
   imageUrl?: string;
   keptImageUrls?: string[];
   audioUrl?: string;
@@ -129,6 +137,7 @@ export async function saveEventToSheet(
   return {
     ...data.event,
     category: normalizeCategory(data.event.category),
+    completed: parseCompletedFlag(data.event.completed),
     imageUrls,
     imageUrl: imageUrls[0] ?? '',
     syncStatus: 'synced',

@@ -12,6 +12,7 @@ interface EventCardProps {
   isDraggable?: boolean;
   isDragging?: boolean;
   onPress: (event: EventItem) => void;
+  onToggleCompleted: (event: EventItem) => void;
   onRetry: (event: EventItem) => void;
 }
 
@@ -20,11 +21,13 @@ export function EventCard({
   isDraggable = false,
   isDragging = false,
   onPress,
+  onToggleCompleted,
   onRetry,
 }: EventCardProps) {
   const palette = usePalette();
   const isDark = useColorScheme() === 'dark';
   const categoryMeta = getCategoryMeta(event.category, isDark);
+  const isCompleted = Boolean(event.completed);
 
   const participantList = event.participants
     .split(',')
@@ -61,14 +64,34 @@ export function EventCard({
         {
           backgroundColor: palette.card,
           borderColor: isDragging ? palette.primary : palette.border,
-          opacity: pressed && !isDragging ? 0.94 : 1,
+          opacity: isCompleted && !isDragging ? 0.72 : pressed && !isDragging ? 0.94 : 1,
         },
         isDragging && styles.draggingCard,
       ]}
     >
       <View style={styles.headerRow}>
+        <Pressable
+          onPress={() => onToggleCompleted(event)}
+          hitSlop={8}
+          style={styles.checkBtn}
+          accessibilityLabel={isCompleted ? 'Mark event as not completed' : 'Mark event as completed'}
+        >
+          <Ionicons
+            name={isCompleted ? 'checkmark-circle' : 'ellipse-outline'}
+            size={24}
+            color={isCompleted ? palette.success : palette.textMuted}
+          />
+        </Pressable>
+
         <View style={styles.titleBlock}>
-          <Text style={[styles.program, { color: palette.text }]} numberOfLines={2}>
+          <Text
+            style={[
+              styles.program,
+              { color: isCompleted ? palette.textSecondary : palette.text },
+              isCompleted && styles.programCompleted,
+            ]}
+            numberOfLines={2}
+          >
             {event.program}
           </Text>
 
@@ -176,6 +199,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 10,
   },
+  checkBtn: {
+    paddingTop: 1,
+  },
   titleBlock: {
     flex: 1,
     gap: 6,
@@ -202,6 +228,9 @@ const styles = StyleSheet.create({
   program: {
     fontSize: 17,
     fontWeight: '700',
+  },
+  programCompleted: {
+    textDecorationLine: 'line-through',
   },
   timeRow: {
     flexDirection: 'row',

@@ -30,6 +30,7 @@ const HEADERS = [
   "Updated At",
   "YouTube Link",
   "Category",
+  "Completed",
 ];
 
 /**
@@ -76,6 +77,7 @@ function doGet(e) {
       const updatedAt = formatCellValue_(row[6]);
       const youtubeUrl = String(row[7] || '').trim();
       const category = String(row[8] || '').trim().toLowerCase();
+      const completed = parseCompleted_(row[9]);
 
       // Skip completely blank rows
       if (!program && !time && !participants && imageUrls.length === 0 && !audioUrl && !youtubeUrl && !category) {
@@ -97,6 +99,7 @@ function doGet(e) {
         time: time,
         participants: participants,
         category: category,
+        completed: completed,
         imageUrl: imageUrl,
         imageUrls: imageUrls,
         audioUrl: audioUrl,
@@ -183,6 +186,7 @@ function handleCreate_(sheet, payload) {
   let audioUrl = String(payload.audioUrl || "").trim();
   const youtubeUrl = String(payload.youtubeUrl || "").trim();
   const category = String(payload.category || "").trim().toLowerCase();
+  const completed = parseCompleted_(payload.completed);
 
   if (payload.audio && payload.audio.base64) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
@@ -192,7 +196,7 @@ function handleCreate_(sheet, payload) {
   sheet
     .getRange(nextRow, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category],
+      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category, completed],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -206,6 +210,7 @@ function handleCreate_(sheet, payload) {
       time: time,
       participants: participants,
       category: category,
+      completed: completed,
       imageUrl: imageUrl,
       imageUrls: imageUrls,
       audioUrl: audioUrl,
@@ -263,6 +268,10 @@ function handleUpdate_(sheet, payload) {
     payload.category !== undefined
       ? String(payload.category).trim().toLowerCase()
       : String(existingRow[8] || "").trim().toLowerCase();
+  const completed =
+    payload.completed !== undefined
+      ? parseCompleted_(payload.completed)
+      : parseCompleted_(existingRow[9]);
 
   if (payload.audio && payload.audio.base64) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
@@ -272,7 +281,7 @@ function handleUpdate_(sheet, payload) {
   sheet
     .getRange(rowNumber, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category],
+      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl, category, completed],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -286,6 +295,7 @@ function handleUpdate_(sheet, payload) {
       time: time,
       participants: participants,
       category: category,
+      completed: completed,
       imageUrl: imageUrl,
       imageUrls: imageUrls,
       audioUrl: audioUrl,
@@ -461,6 +471,12 @@ function resolveImageUrls_(payload, existingCellValue, eventId) {
   }
 
   return baseUrls.concat(newUploads).slice(0, MAX_IMAGES);
+}
+
+function parseCompleted_(val) {
+  if (val === true) return true;
+  const str = String(val || "").trim().toLowerCase();
+  return str === "true" || str === "yes" || str === "done" || str === "completed" || str === "1";
 }
 
 function stripDataUriPrefix_(str) {

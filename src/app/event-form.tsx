@@ -89,6 +89,7 @@ export default function EventFormScreen() {
 
   const [program, setProgram] = useState('');
   const [category, setCategory] = useState<EventCategory | undefined>(undefined);
+  const [completed, setCompleted] = useState(false);
   const [time, setTime] = useState('');
   const [participants, setParticipants] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
@@ -142,6 +143,7 @@ export default function EventFormScreen() {
 
     setProgram(existingEvent.program);
     setCategory(normalizeCategory(existingEvent.category));
+    setCompleted(Boolean(existingEvent.completed));
     setTime(displayTimeOnly(existingEvent.time));
     setParticipants(existingEvent.participants);
     setYoutubeUrl(existingEvent.youtubeUrl ?? '');
@@ -440,6 +442,7 @@ export default function EventFormScreen() {
     const payload = {
       program: program.trim(),
       category: category ?? ('' as const),
+      completed,
       time: time.trim(),
       participants: participants.trim(),
       youtubeUrl: youtubeUrl.trim(),
@@ -547,6 +550,59 @@ export default function EventFormScreen() {
                 </Pressable>
               );
             })}
+          </View>
+
+          <Text style={[styles.label, { color: palette.text }]}>Status</Text>
+          <View style={styles.categoryRow}>
+            <Pressable
+              onPress={() => setCompleted(false)}
+              style={[
+                styles.categoryChip,
+                {
+                  backgroundColor: !completed ? palette.primarySoft : palette.inputBg,
+                  borderColor: !completed ? palette.primary : palette.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="ellipse-outline"
+                size={16}
+                color={!completed ? palette.primary : palette.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.categoryChipText,
+                  { color: !completed ? palette.primary : palette.textSecondary },
+                ]}
+              >
+                Upcoming
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setCompleted(true)}
+              style={[
+                styles.categoryChip,
+                {
+                  backgroundColor: completed ? palette.successSoft : palette.inputBg,
+                  borderColor: completed ? palette.success : palette.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="checkmark-circle"
+                size={16}
+                color={completed ? palette.success : palette.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.categoryChipText,
+                  { color: completed ? palette.success : palette.textSecondary },
+                ]}
+              >
+                Completed
+              </Text>
+            </Pressable>
           </View>
 
           <Text style={[styles.label, { color: palette.text }]}>Time Slot</Text>
