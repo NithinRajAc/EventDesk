@@ -26,6 +26,7 @@ const HEADERS = [
   "Image Link",
   "Audio Link",
   "Updated At",
+  "YouTube Link",
 ];
 
 /**
@@ -69,9 +70,10 @@ function doGet(e) {
       const imageUrl = String(row[4] || '').trim();
       const audioUrl = String(row[5] || '').trim();
       const updatedAt = formatCellValue_(row[6]);
+      const youtubeUrl = String(row[7] || '').trim();
 
       // Skip completely blank rows
-      if (!program && !time && !participants && !imageUrl && !audioUrl) {
+      if (!program && !time && !participants && !imageUrl && !audioUrl && !youtubeUrl) {
         continue;
       }
 
@@ -91,6 +93,7 @@ function doGet(e) {
         participants: participants,
         imageUrl: imageUrl,
         audioUrl: audioUrl,
+        youtubeUrl: youtubeUrl,
         updatedAt: updatedAt || new Date().toISOString(),
       });
     }
@@ -170,6 +173,7 @@ function handleCreate_(sheet, payload) {
 
   let imageUrl = String(payload.imageUrl || "").trim();
   let audioUrl = String(payload.audioUrl || "").trim();
+  const youtubeUrl = String(payload.youtubeUrl || "").trim();
 
   if (payload.image && payload.image.base64) {
     imageUrl = uploadMediaToDrive_(payload.image, "image", id);
@@ -183,7 +187,7 @@ function handleCreate_(sheet, payload) {
   sheet
     .getRange(nextRow, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt],
+      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -198,6 +202,7 @@ function handleCreate_(sheet, payload) {
       participants: participants,
       imageUrl: imageUrl,
       audioUrl: audioUrl,
+      youtubeUrl: youtubeUrl,
       updatedAt: updatedAt,
     },
   });
@@ -245,6 +250,10 @@ function handleUpdate_(sheet, payload) {
     payload.audioUrl !== undefined
       ? String(payload.audioUrl).trim()
       : String(existingRow[5] || "");
+  const youtubeUrl =
+    payload.youtubeUrl !== undefined
+      ? String(payload.youtubeUrl).trim()
+      : String(existingRow[7] || "");
 
   if (payload.image && payload.image.base64) {
     imageUrl = uploadMediaToDrive_(payload.image, "image", id);
@@ -258,7 +267,7 @@ function handleUpdate_(sheet, payload) {
   sheet
     .getRange(rowNumber, 1, 1, HEADERS.length)
     .setValues([
-      [id, program, time, participants, imageUrl, audioUrl, updatedAt],
+      [id, program, time, participants, imageUrl, audioUrl, updatedAt, youtubeUrl],
     ]);
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
@@ -273,6 +282,7 @@ function handleUpdate_(sheet, payload) {
       participants: participants,
       imageUrl: imageUrl,
       audioUrl: audioUrl,
+      youtubeUrl: youtubeUrl,
       updatedAt: updatedAt,
     },
   });
@@ -371,6 +381,16 @@ function getOrInitSheet_() {
     headerRange.setBackground("#1F2937");
     headerRange.setFontColor("#FFFFFF");
     sheet.setFrozenRows(1);
+  } else if (sheet.getLastColumn() < HEADERS.length) {
+    // Backfill newly added header columns (e.g. YouTube Link) on existing sheets
+    const startCol = sheet.getLastColumn() + 1;
+    const missingCount = HEADERS.length - sheet.getLastColumn();
+    const missingHeaders = HEADERS.slice(startCol - 1);
+    const missingRange = sheet.getRange(1, startCol, 1, missingCount);
+    missingRange.setValues([missingHeaders]);
+    missingRange.setFontWeight("bold");
+    missingRange.setBackground("#1F2937");
+    missingRange.setFontColor("#FFFFFF");
   }
 
   return sheet;

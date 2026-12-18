@@ -16,6 +16,7 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -38,6 +39,11 @@ import {
   getNearbyTimeSuggestions,
   parseTimeToMinutes,
 } from '@/utils/timeSlot';
+import {
+  extractYouTubeId,
+  getYouTubeThumbnailUrl,
+  getYouTubeWatchUrl,
+} from '@/utils/youtube';
 
 function formatDurationMs(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -61,6 +67,7 @@ export default function EventFormScreen() {
   const [program, setProgram] = useState('');
   const [time, setTime] = useState('');
   const [participants, setParticipants] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [newImage, setNewImage] = useState<MediaAttachment | null | undefined>(undefined);
   const [newAudio, setNewAudio] = useState<MediaAttachment | null | undefined>(undefined);
@@ -73,6 +80,7 @@ export default function EventFormScreen() {
       setProgram(existingEvent.program);
       setTime(displayTimeOnly(existingEvent.time));
       setParticipants(existingEvent.participants);
+      setYoutubeUrl(existingEvent.youtubeUrl ?? '');
     }
   }, [existingEvent]);
 
@@ -83,6 +91,10 @@ export default function EventFormScreen() {
   const nearbySchedule = useMemo(() => {
     return getNearbyTimeSuggestions(selectedMinutes, events, existingEvent?.id);
   }, [selectedMinutes, events, existingEvent?.id]);
+
+  const youtubeVideoId = useMemo(() => extractYouTubeId(youtubeUrl), [youtubeUrl]);
+  const hasYoutubeInput = youtubeUrl.trim().length > 0;
+  const isYoutubeInvalid = hasYoutubeInput && !youtubeVideoId;
 
   const currentImagePreviewUri =
     newImage === null
@@ -190,6 +202,16 @@ export default function EventFormScreen() {
     audioRecorder.record();
   };
 
+  const handleOpenYouTube = async () => {
+    if (!youtubeVideoId) return;
+    const target = getYouTubeWatchUrl(youtubeVideoId);
+    try {
+      await Linking.openURL(target);
+    } catch {
+      await WebBrowser.openBrowserAsync(target);
+    }
+  };
+
   const handleSave = async () => {
     if (!program.trim()) {
       Alert.alert('Program Required', 'Please enter a program or event name.');
@@ -201,10 +223,19 @@ export default function EventFormScreen() {
       return;
     }
 
+    if (isYoutubeInvalid) {
+      Alert.alert(
+        'Invalid YouTube URL',
+        'Please paste a valid YouTube link (e.g. https://youtu.be/... or https://www.youtube.com/watch?v=...) or clear the field.'
+      );
+      return;
+    }
+
     const payload = {
       program: program.trim(),
       time: time.trim(),
       participants: participants.trim(),
+      youtubeUrl: youtubeUrl.trim(),
       image: newImage,
       audio: newAudio,
     };
@@ -230,11 +261,12 @@ export default function EventFormScreen() {
     >
       <Stack.Screen
         options={{
-          title: isEditing ? 'Edit Event' : 'New Event',
+          title: isEditing ? 'Event Details' : 'New Event',
         }}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        {/* 1. Program, Time Slot & Participants */}
         <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <Text style={[styles.label, { color: palette.text }]}>Program *</Text>
           <TextInput
@@ -386,6 +418,133 @@ export default function EventFormScreen() {
           />
         </View>
 
+        {/* 2. Audio Attachment */}
+        <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>Audio Attachment</Text>
+            <Text style={[styles.hint, { color: palette.textMuted }]}>Uploads to Google Drive</Text>
+          </View>
+
+          {currentAudioPreviewUri ? (
+            <View style={styles.audioPreviewRow}>
+              <View style={styles.flex}>
+                <AudioPlayerBar
+                  sourceUri={currentAudioPreviewUri}
+                  driveShareUrl={newAudio === undefined ? existingEvent?.audioUrl : undefined}
+                  label={newAudio?.fileName || 'Attached Audio'}
+                />
+              </View>
+              <Pressable
+                onPress={() => setNewAudio(null)}
+                style={[styles.removeAudioBtn, { backgroundColor: palette.dangerSoft }]}
+              >
+                <Ionicons name="trash-outline" size={18} color={palette.danger} />
+              </Pressable>
+            </View>
+          ) : null}
+
+          <View style={styles.buttonRow}>
+            <Pressable
+              onPress={() => void toggleRecording()}
+              style={[
+                styles.mediaBtn,
+                {
+                  backgroundColor: recorderState.isRecording
+                    ? palette.dangerSoft
+                    : palette.primarySoft,
+                },
+              ]}
+            >
+              <Ionicons
+                name={recorderState.isRecording ? 'stop-circle-outline' : 'mic-outline'}
+                size={18}
+                color={recorderState.isRecording ? palette.danger : palette.primary}
+              />
+              <Text
+                style={[
+                  styles.mediaBtnText,
+                  { color: recorderState.isRecording ? palette.danger : palette.primary },
+                ]}
+              >
+                {recorderState.isRecording
+                  ? `Stop (${formatDurationMs(recorderState.durationMillis)})`
+                  : 'Record Audio'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => void pickAudioFile()}
+              style={[styles.mediaBtn, { backgroundColor: palette.primarySoft }]}
+            >
+              <Ionicons name="musical-notes-outline" size={18} color={palette.primary} />
+              <Text style={[styles.mediaBtnText, { color: palette.primary }]}>Pick File</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* 3. YouTube Video URL */}
+        <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.titleWithIcon}>
+              <Ionicons name="logo-youtube" size={18} color="#EF4444" />
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>YouTube Video</Text>
+            </View>
+            <Text style={[styles.hint, { color: palette.textMuted }]}>Optional</Text>
+          </View>
+
+          <View
+            style={[
+              styles.urlInputWrap,
+              {
+                backgroundColor: palette.inputBg,
+                borderColor: isYoutubeInvalid ? palette.danger : palette.border,
+              },
+            ]}
+          >
+            <TextInput
+              value={youtubeUrl}
+              onChangeText={setYoutubeUrl}
+              placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
+              placeholderTextColor={palette.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              style={[styles.urlInput, { color: palette.text }]}
+            />
+            {hasYoutubeInput ? (
+              <Pressable onPress={() => setYoutubeUrl('')} style={styles.clearBtn}>
+                <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {isYoutubeInvalid ? (
+            <Text style={[styles.errorText, { color: palette.danger }]}>
+              Enter a valid YouTube video URL.
+            </Text>
+          ) : null}
+
+          {youtubeVideoId ? (
+            <Pressable onPress={() => void handleOpenYouTube()} style={styles.youtubePreviewWrap}>
+              <Image
+                source={{ uri: getYouTubeThumbnailUrl(youtubeVideoId) }}
+                style={styles.youtubeThumb}
+                resizeMode="cover"
+              />
+              <View style={styles.youtubeOverlay}>
+                <View style={styles.youtubePlayCircle}>
+                  <Ionicons name="play" size={26} color="#FFFFFF" />
+                </View>
+              </View>
+              <View style={styles.youtubeFooterPill}>
+                <Ionicons name="open-outline" size={13} color="#FFFFFF" />
+                <Text style={styles.youtubeFooterText}>Watch on YouTube</Text>
+              </View>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* 4. Image Attachment */}
         <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Image Attachment</Text>
@@ -427,69 +586,6 @@ export default function EventFormScreen() {
                 style={[styles.removeBadge, { backgroundColor: palette.danger }]}
               >
                 <Ionicons name="close" size={16} color="#FFFFFF" />
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>Audio Attachment</Text>
-            <Text style={[styles.hint, { color: palette.textMuted }]}>Uploads to Google Drive</Text>
-          </View>
-
-          <View style={styles.buttonRow}>
-            <Pressable
-              onPress={() => void toggleRecording()}
-              style={[
-                styles.mediaBtn,
-                {
-                  backgroundColor: recorderState.isRecording
-                    ? palette.dangerSoft
-                    : palette.primarySoft,
-                },
-              ]}
-            >
-              <Ionicons
-                name={recorderState.isRecording ? 'stop-circle-outline' : 'mic-outline'}
-                size={18}
-                color={recorderState.isRecording ? palette.danger : palette.primary}
-              />
-              <Text
-                style={[
-                  styles.mediaBtnText,
-                  { color: recorderState.isRecording ? palette.danger : palette.primary },
-                ]}
-              >
-                {recorderState.isRecording
-                  ? `Stop (${formatDurationMs(recorderState.durationMillis)})`
-                  : 'Record Audio'}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => void pickAudioFile()}
-              style={[styles.mediaBtn, { backgroundColor: palette.primarySoft }]}
-            >
-              <Ionicons name="musical-notes-outline" size={18} color={palette.primary} />
-              <Text style={[styles.mediaBtnText, { color: palette.primary }]}>Pick File</Text>
-            </Pressable>
-          </View>
-
-          {currentAudioPreviewUri ? (
-            <View style={styles.audioPreviewRow}>
-              <View style={styles.flex}>
-                <AudioPlayerBar
-                  sourceUri={currentAudioPreviewUri}
-                  driveShareUrl={newAudio === undefined ? existingEvent?.audioUrl : undefined}
-                  label={newAudio?.fileName || 'Attached Audio'}
-                />
-              </View>
-              <Pressable
-                onPress={() => setNewAudio(null)}
-                style={[styles.removeAudioBtn, { backgroundColor: palette.dangerSoft }]}
-              >
-                <Ionicons name="trash-outline" size={18} color={palette.danger} />
               </Pressable>
             </View>
           ) : null}
@@ -552,6 +648,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  titleWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
@@ -570,6 +671,72 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 15,
+  },
+  urlInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingLeft: 12,
+    paddingRight: 8,
+  },
+  urlInput: {
+    flex: 1,
+    paddingVertical: 11,
+    fontSize: 14,
+  },
+  clearBtn: {
+    padding: 4,
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  youtubePreviewWrap: {
+    position: 'relative',
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginTop: 2,
+  },
+  youtubeThumb: {
+    width: '100%',
+    height: 185,
+  },
+  youtubeOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+  },
+  youtubePlayCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 3,
+  },
+  youtubeFooterPill: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  youtubeFooterText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
   multiline: {
     minHeight: 74,
@@ -711,7 +878,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 4,
+    marginTop: 2,
   },
   removeAudioBtn: {
     width: 42,

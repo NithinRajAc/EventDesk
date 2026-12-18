@@ -8,6 +8,7 @@ export interface EventItem {
   participants: string;
   imageUrl?: string;
   audioUrl?: string;
+  youtubeUrl?: string;
   updatedAt: string;
   syncStatus?: SyncStatus;
   localImageUri?: string;
@@ -33,6 +34,7 @@ export interface CreateEventInput {
   participants: string;
   image?: MediaAttachment | null;
   audio?: MediaAttachment | null;
+  youtubeUrl?: string;
 }
 
 export interface AppSettings {

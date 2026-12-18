@@ -81,6 +81,7 @@ export interface MutateEventPayload {
   participants: string;
   imageUrl?: string;
   audioUrl?: string;
+  youtubeUrl?: string;
   image?: EncodedMediaPayload | null;
   audio?: EncodedMediaPayload | null;
 }
