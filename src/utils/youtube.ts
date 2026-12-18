@@ -56,6 +56,51 @@ export function extractYouTubeId(input?: string): string | null {
   return fallbackMatch ? fallbackMatch[1] : null;
 }
 
+export const YOUTUBE_EMBED_ORIGIN = 'https://nithi.eventdesk';
+
+export function getYouTubeEmbedUrl(videoId: string): string {
+  return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&playsinline=1`;
+}
+
+export function getYouTubeEmbedHtml(videoId: string): string {
+  const safeId = encodeURIComponent(videoId);
+  const embedSrc = `https://www.youtube-nocookie.com/embed/${safeId}?rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(YOUTUBE_EMBED_ORIGIN)}`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background-color: #000;
+        overflow: hidden;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe
+      src="${embedSrc}"
+      title="YouTube video player"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+      referrerpolicy="strict-origin-when-cross-origin"
+      allowfullscreen
+    ></iframe>
+  </body>
+</html>`;
+}
+
 export function getYouTubeWatchUrl(videoId: string): string {
   return `https://www.youtube.com/watch?v=${videoId}`;
 }

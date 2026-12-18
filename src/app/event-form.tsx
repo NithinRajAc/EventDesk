@@ -25,9 +25,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { WebView } from 'react-native-webview';
 
 import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { TimePickerModal } from '@/components/TimePickerModal';
+import { ZoomableImageModal } from '@/components/ZoomableImageModal';
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { MediaAttachment } from '@/types/event';
@@ -41,8 +43,11 @@ import {
 } from '@/utils/timeSlot';
 import {
   extractYouTubeId,
+  getYouTubeEmbedHtml,
+  getYouTubeEmbedUrl,
   getYouTubeThumbnailUrl,
   getYouTubeWatchUrl,
+  YOUTUBE_EMBED_ORIGIN,
 } from '@/utils/youtube';
 
 function formatDurationMs(ms: number): string {
@@ -68,6 +73,8 @@ export default function EventFormScreen() {
   const [time, setTime] = useState('');
   const [participants, setParticipants] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [isPlayingYoutube, setIsPlayingYoutube] = useState(false);
+  const [imageViewerOpen, setImageViewerOpen] = useState(false);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [newImage, setNewImage] = useState<MediaAttachment | null | undefined>(undefined);
   const [newAudio, setNewAudio] = useState<MediaAttachment | null | undefined>(undefined);
@@ -204,6 +211,7 @@ export default function EventFormScreen() {
 
   const handleOpenYouTube = async () => {
     if (!youtubeVideoId) return;
+    setIsPlayingYoutube(false);
     const target = getYouTubeWatchUrl(youtubeVideoId);
     try {
       await Linking.openURL(target);
@@ -503,7 +511,10 @@ export default function EventFormScreen() {
           >
             <TextInput
               value={youtubeUrl}
-              onChangeText={setYoutubeUrl}
+              onChangeText={(text) => {
+                setYoutubeUrl(text);
+                setIsPlayingYoutube(false);
+              }}
               placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
               placeholderTextColor={palette.textMuted}
               autoCapitalize="none"
@@ -512,7 +523,13 @@ export default function EventFormScreen() {
               style={[styles.urlInput, { color: palette.text }]}
             />
             {hasYoutubeInput ? (
-              <Pressable onPress={() => setYoutubeUrl('')} style={styles.clearBtn}>
+              <Pressable
+                onPress={() => {
+                  setYoutubeUrl('');
+                  setIsPlayingYoutube(false);
+                }}
+                style={styles.clearBtn}
+              >
                 <Ionicons name="close-circle" size={18} color={palette.textMuted} />
               </Pressable>
             ) : null}
@@ -525,22 +542,77 @@ export default function EventFormScreen() {
           ) : null}
 
           {youtubeVideoId ? (
-            <Pressable onPress={() => void handleOpenYouTube()} style={styles.youtubePreviewWrap}>
-              <Image
-                source={{ uri: getYouTubeThumbnailUrl(youtubeVideoId) }}
-                style={styles.youtubeThumb}
-                resizeMode="cover"
-              />
-              <View style={styles.youtubeOverlay}>
-                <View style={styles.youtubePlayCircle}>
-                  <Ionicons name="play" size={26} color="#FFFFFF" />
+            isPlayingYoutube ? (
+              <View style={styles.youtubePlayerBox}>
+                <View style={styles.youtubeWebViewWrap}>
+                  {Platform.OS === 'web' ? (
+                    <iframe
+                      src={getYouTubeEmbedUrl(youtubeVideoId)}
+                      style={{ width: '100%', height: '100%', border: 0 }}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      title="Event YouTube video"
+                    />
+                  ) : (
+                    <WebView
+                      source={{
+                        html: getYouTubeEmbedHtml(youtubeVideoId),
+                        baseUrl: YOUTUBE_EMBED_ORIGIN,
+                      }}
+                      style={styles.youtubeWebView}
+                      originWhitelist={['*']}
+                      javaScriptEnabled
+                      domStorageEnabled
+                      allowsFullscreenVideo
+                      allowsInlineMediaPlayback
+                      mediaPlaybackRequiresUserAction={false}
+                      setSupportMultipleWindows={false}
+                    />
+                  )}
+                </View>
+
+                <View style={styles.youtubePlayerActions}>
+                  <Pressable
+                    onPress={() => setIsPlayingYoutube(false)}
+                    style={[styles.youtubeActionBtn, { backgroundColor: palette.cardElevated }]}
+                  >
+                    <Ionicons name="close-circle-outline" size={15} color={palette.textSecondary} />
+                    <Text style={[styles.youtubeActionText, { color: palette.textSecondary }]}>
+                      Close Player
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void handleOpenYouTube()}
+                    style={[styles.youtubeActionBtn, { backgroundColor: palette.primarySoft }]}
+                  >
+                    <Ionicons name="open-outline" size={15} color={palette.primary} />
+                    <Text style={[styles.youtubeActionText, { color: palette.primary }]}>
+                      Open in YouTube
+                    </Text>
+                  </Pressable>
                 </View>
               </View>
-              <View style={styles.youtubeFooterPill}>
-                <Ionicons name="open-outline" size={13} color="#FFFFFF" />
-                <Text style={styles.youtubeFooterText}>Watch on YouTube</Text>
-              </View>
-            </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => setIsPlayingYoutube(true)}
+                style={styles.youtubePreviewWrap}
+              >
+                <Image
+                  source={{ uri: getYouTubeThumbnailUrl(youtubeVideoId) }}
+                  style={styles.youtubeThumb}
+                  resizeMode="cover"
+                />
+                <View style={styles.youtubeOverlay}>
+                  <View style={styles.youtubePlayCircle}>
+                    <Ionicons name="play" size={26} color="#FFFFFF" />
+                  </View>
+                </View>
+                <View style={styles.youtubeFooterPill}>
+                  <Ionicons name="play-circle-outline" size={13} color="#FFFFFF" />
+                  <Text style={styles.youtubeFooterText}>Play in App</Text>
+                </View>
+              </Pressable>
+            )
           ) : null}
         </View>
 
@@ -571,7 +643,9 @@ export default function EventFormScreen() {
 
           {currentImagePreviewUri ? (
             <View style={styles.previewWrap}>
-              <Image source={{ uri: currentImagePreviewUri }} style={styles.previewImage} />
+              <Pressable onPress={() => setImageViewerOpen(true)}>
+                <Image source={{ uri: currentImagePreviewUri }} style={styles.previewImage} />
+              </Pressable>
               {newImage === undefined && existingEvent?.imageUrl ? (
                 <Pressable
                   onPress={() => WebBrowser.openBrowserAsync(existingEvent.imageUrl!)}
@@ -623,6 +697,14 @@ export default function EventFormScreen() {
           setTime(formattedTime);
           setTimePickerOpen(false);
         }}
+      />
+
+      <ZoomableImageModal
+        visible={imageViewerOpen}
+        imageUri={currentImagePreviewUri}
+        driveUrl={newImage === undefined ? existingEvent?.imageUrl : undefined}
+        onClose={() => setImageViewerOpen(false)}
+        onOpenDrive={(url) => void WebBrowser.openBrowserAsync(url)}
       />
     </KeyboardAvoidingView>
   );
@@ -735,6 +817,39 @@ const styles = StyleSheet.create({
   },
   youtubeFooterText: {
     color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  youtubePlayerBox: {
+    gap: 8,
+    marginTop: 2,
+  },
+  youtubeWebViewWrap: {
+    width: '100%',
+    height: 210,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+  },
+  youtubeWebView: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  youtubePlayerActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  youtubeActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  youtubeActionText: {
     fontSize: 12,
     fontWeight: '600',
   },
