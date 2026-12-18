@@ -1,12 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -42,9 +39,6 @@ export default function EventsScreen() {
   } = useEvents();
 
   const [query, setQuery] = useState('');
-  const [previewImage, setPreviewImage] = useState<{ uri: string; driveUrl?: string } | null>(
-    null
-  );
 
   // Drag-and-drop state for untimed events
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -379,41 +373,11 @@ export default function EventsScreen() {
                 onEdit={handleEdit}
                 onDelete={handleDelete}
                 onRetry={handleRetry}
-                onPreviewImage={(uri, driveUrl) => setPreviewImage({ uri, driveUrl })}
               />
             ))}
           </View>
         )}
       </ScrollView>
-
-      <Modal
-        visible={Boolean(previewImage)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPreviewImage(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <Pressable style={styles.modalClose} onPress={() => setPreviewImage(null)}>
-            <Ionicons name="close" size={26} color="#FFFFFF" />
-          </Pressable>
-          {previewImage ? (
-            <Image
-              source={{ uri: previewImage.uri }}
-              style={styles.fullImage}
-              resizeMode="contain"
-            />
-          ) : null}
-          {previewImage?.driveUrl ? (
-            <Pressable
-              onPress={() => WebBrowser.openBrowserAsync(previewImage.driveUrl!)}
-              style={[styles.openDriveBtn, { backgroundColor: palette.primary }]}
-            >
-              <Ionicons name="open-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.openDriveText}>Open Original in Google Drive</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -562,39 +526,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.92)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  modalClose: {
-    position: 'absolute',
-    top: 52,
-    right: 20,
-    zIndex: 10,
-    padding: 8,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    borderRadius: 20,
-  },
-  fullImage: {
-    width: '100%',
-    height: '72%',
-  },
-  openDriveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginTop: 16,
-  },
-  openDriveText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

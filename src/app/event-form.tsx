@@ -9,6 +9,7 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -412,6 +413,15 @@ export default function EventFormScreen() {
           {currentImagePreviewUri ? (
             <View style={styles.previewWrap}>
               <Image source={{ uri: currentImagePreviewUri }} style={styles.previewImage} />
+              {newImage === undefined && existingEvent?.imageUrl ? (
+                <Pressable
+                  onPress={() => WebBrowser.openBrowserAsync(existingEvent.imageUrl!)}
+                  style={styles.drivePill}
+                >
+                  <Ionicons name="open-outline" size={13} color="#FFFFFF" />
+                  <Text style={styles.drivePillText}>Open in Drive</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => setNewImage(null)}
                 style={[styles.removeBadge, { backgroundColor: palette.danger }]}
@@ -471,6 +481,7 @@ export default function EventFormScreen() {
               <View style={styles.flex}>
                 <AudioPlayerBar
                   sourceUri={currentAudioPreviewUri}
+                  driveShareUrl={newAudio === undefined ? existingEvent?.audioUrl : undefined}
                   label={newAudio?.fileName || 'Attached Audio'}
                 />
               </View>
@@ -668,6 +679,23 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 190,
     borderRadius: 12,
+  },
+  drivePill: {
+    position: 'absolute',
+    left: 8,
+    bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  drivePillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
   removeBadge: {
     position: 'absolute',
