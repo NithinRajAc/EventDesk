@@ -267,12 +267,15 @@ function handleUpdate_(sheet, payload) {
       ? String(payload.participants).trim()
       : String(existingRow[3] || "");
 
+  const oldImageUrls = parseImageLinks_(existingRow[4]);
+  const oldAudioUrl = String(existingRow[5] || "").trim();
+
   const imageUrls = resolveImageUrls_(payload, existingRow[4], id);
   const imageUrl = imageUrls.join("\n");
   let audioUrl =
     payload.audioUrl !== undefined
       ? String(payload.audioUrl).trim()
-      : String(existingRow[5] || "");
+      : oldAudioUrl;
   const youtubeUrl =
     payload.youtubeUrl !== undefined
       ? String(payload.youtubeUrl).trim()
@@ -308,6 +311,19 @@ function handleUpdate_(sheet, payload) {
         formatCompletedLabel_(completed),
       ],
     ]);
+
+  const removedMediaUrls = [];
+  for (let i = 0; i < oldImageUrls.length; i++) {
+    if (imageUrls.indexOf(oldImageUrls[i]) === -1) {
+      removedMediaUrls.push(oldImageUrls[i]);
+    }
+  }
+  if (oldAudioUrl && oldAudioUrl !== audioUrl) {
+    removedMediaUrls.push(oldAudioUrl);
+  }
+  if (removedMediaUrls.length > 0) {
+    trashUnreferencedDriveFiles_(sheet, removedMediaUrls);
+  }
 
   const sortedRowNumber = sortSheetByTimeAndFindRow_(sheet, id, id);
 
@@ -351,8 +367,17 @@ function handleDelete_(sheet, payload) {
     });
   }
 
+  const rowValues = sheet.getRange(rowNumber, 1, 1, HEADERS.length).getValues()[0];
+  const mediaUrls = parseImageLinks_(rowValues[4]);
+  const audioUrl = String(rowValues[5] || "").trim();
+  if (audioUrl) {
+    mediaUrls.push(audioUrl);
+  }
+
   sheet.deleteRow(rowNumber);
-  return jsonResponse({ ok: true, deleted: true, id: id });
+
+  const trashedCount = trashUnreferencedDriveFiles_(sheet, mediaUrls);
+  return jsonResponse({ ok: true, deleted: true, id: id, trashedFiles: trashedCount });
 }
 
 /**
@@ -380,6 +405,61 @@ function uploadMediaToDrive_(mediaObj, kind, eventId) {
   return (
     "https://drive.google.com/file/d/" + file.getId() + "/view?usp=sharing"
   );
+}
+
+function extractDriveFileId_(url) {
+  if (!url) return null;
+  const trimmed = String(url).trim();
+  if (!trimmed) return null;
+
+  const filePathMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (filePathMatch && filePathMatch[1]) {
+    return filePathMatch[1];
+  }
+
+  const queryIdMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (queryIdMatch && queryIdMatch[1]) {
+    return queryIdMatch[1];
+  }
+
+  return null;
+}
+
+/**
+ * Moves Drive files in candidateUrls to Trash if no remaining row in the sheet still references them.
+ */
+function trashUnreferencedDriveFiles_(sheet, candidateUrls) {
+  if (!Array.isArray(candidateUrls) || candidateUrls.length === 0) return 0;
+
+  const stillReferencedIds = {};
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const mediaCols = sheet.getRange(2, 5, lastRow - 1, 2).getValues();
+    for (let i = 0; i < mediaCols.length; i++) {
+      const imgUrls = parseImageLinks_(mediaCols[i][0]);
+      for (let j = 0; j < imgUrls.length; j++) {
+        const imgId = extractDriveFileId_(imgUrls[j]);
+        if (imgId) stillReferencedIds[imgId] = true;
+      }
+      const audId = extractDriveFileId_(mediaCols[i][1]);
+      if (audId) stillReferencedIds[audId] = true;
+    }
+  }
+
+  const trashedIds = {};
+  let trashedCount = 0;
+  for (let i = 0; i < candidateUrls.length; i++) {
+    const fileId = extractDriveFileId_(candidateUrls[i]);
+    if (!fileId || stillReferencedIds[fileId] || trashedIds[fileId]) continue;
+    trashedIds[fileId] = true;
+    try {
+      DriveApp.getFileById(fileId).setTrashed(true);
+      trashedCount++;
+    } catch (err) {
+      // Ignore missing or inaccessible Drive files so row deletion still succeeds
+    }
+  }
+  return trashedCount;
 }
 
 /**
