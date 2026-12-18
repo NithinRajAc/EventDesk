@@ -22,6 +22,7 @@ import {
   MediaAttachment,
 } from '@/types/event';
 import { readFileAsBase64 } from '@/utils/driveMedia';
+import { sortEventsByTime } from '@/utils/timeSlot';
 
 const EVENTS_STORAGE_KEY = '@eventmanager/events_v1';
 const SETTINGS_STORAGE_KEY = '@eventmanager/settings_v1';
@@ -81,9 +82,10 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   eventsRef.current = events;
 
   const persistEvents = useCallback(async (nextEvents: EventItem[]) => {
-    setEvents(nextEvents);
+    const sorted = sortEventsByTime(nextEvents);
+    setEvents(sorted);
     try {
-      await AsyncStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(nextEvents));
+      await AsyncStorage.setItem(EVENTS_STORAGE_KEY, JSON.stringify(sorted));
     } catch {
       // Ignore storage write failures
     }
@@ -151,7 +153,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         if (rawEvents) {
           const parsedEvents = JSON.parse(rawEvents) as EventItem[];
           if (Array.isArray(parsedEvents)) {
-            setEvents(parsedEvents);
+            setEvents(sortEventsByTime(parsedEvents));
           }
         }
 
@@ -226,7 +228,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       };
 
       if (!activeSettings.scriptUrl.trim()) {
-        await persistEvents([optimisticEvent, ...eventsRef.current]);
+        await persistEvents([...eventsRef.current, optimisticEvent]);
         return {
           ok: true,
           synced: false,
@@ -256,13 +258,13 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
           activeSettings.apiSecret
         );
 
-        await persistEvents([saved, ...eventsRef.current]);
+        await persistEvents([...eventsRef.current, saved]);
         await persistSettings({ ...activeSettings, lastSyncedAt: new Date().toISOString() });
         return { ok: true, synced: true };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to sync event.';
         const failedEvent: EventItem = { ...optimisticEvent, syncStatus: 'error' };
-        await persistEvents([failedEvent, ...eventsRef.current]);
+        await persistEvents([...eventsRef.current, failedEvent]);
         setSyncError(message);
         return { ok: true, synced: false, error: message };
       } finally {

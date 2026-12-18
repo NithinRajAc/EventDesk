@@ -243,3 +243,26 @@ export function getNearbyTimeSuggestions(
     suggestions: suggestions.slice(0, 6),
   };
 }
+
+/**
+ * Sorts events chronologically by their parsed time slot (earliest first).
+ * Events without a valid time are placed after scheduled events.
+ */
+export function sortEventsByTime(events: EventItem[]): EventItem[] {
+  return [...events].sort((a, b) => {
+    const minA = parseTimeToMinutes(a.time);
+    const minB = parseTimeToMinutes(b.time);
+
+    if (minA !== null && minB !== null) {
+      if (minA !== minB) return minA - minB;
+      const timeCmp = (a.updatedAt || '').localeCompare(b.updatedAt || '');
+      if (timeCmp !== 0) return timeCmp;
+      return a.id.localeCompare(b.id);
+    }
+
+    if (minA !== null) return -1;
+    if (minB !== null) return 1;
+    // Keep events without a time in their existing order at the bottom
+    return 0;
+  });
+}
