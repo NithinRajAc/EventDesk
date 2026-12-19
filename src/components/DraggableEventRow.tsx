@@ -245,7 +245,15 @@ export function DraggableEventRow({
       <View style={styles.cardSlot}>
         <View style={styles.cardInner}>
           {showDeleteBg && !isDragging ? (
-            <View style={[styles.deleteBackdrop, { backgroundColor: palette.danger }]}>
+            <View
+              style={[
+                styles.deleteBackdrop,
+                {
+                  backgroundColor: palette.danger,
+                  borderRadius: isCompleted ? 14 : 16,
+                },
+              ]}
+            >
               <Pressable
                 onPress={handleDeletePress}
                 style={styles.deleteAction}
@@ -261,7 +269,6 @@ export function DraggableEventRow({
             <Animated.View style={{ transform: [{ translateX: swipeAnim }] }}>
               <EventCard
                 event={event}
-                isDraggable={canDrag}
                 isDragging={isDragging}
                 isNextUpcoming={isNextUpcoming}
                 onPress={handleCardPress}
@@ -354,10 +361,10 @@ const styles = StyleSheet.create({
   },
   deleteBackdrop: {
     position: 'absolute',
-    top: 0,
+    top: 1,
     right: 0,
-    bottom: 0,
-    left: 0,
+    bottom: 1,
+    left: 16,
     borderRadius: 16,
     flexDirection: 'row',
     justifyContent: 'flex-end',

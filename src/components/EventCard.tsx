@@ -9,7 +9,6 @@ import { displayTimeOnly } from '@/utils/timeSlot';
 
 interface EventCardProps {
   event: EventItem;
-  isDraggable?: boolean;
   isDragging?: boolean;
   isNextUpcoming?: boolean;
   onPress: (event: EventItem) => void;
@@ -19,7 +18,6 @@ interface EventCardProps {
 
 export function EventCard({
   event,
-  isDraggable = false,
   isDragging = false,
   isNextUpcoming = false,
   onPress,
@@ -66,12 +64,15 @@ export function EventCard({
     return (
       <Pressable
         onPress={() => onPress(event)}
-        style={({ pressed }) => [
+        style={[
           styles.completedCard,
           {
-            backgroundColor: palette.cardElevated,
-            borderColor: isDragging ? palette.primary : palette.border,
-            opacity: pressed && !isDragging ? 0.92 : 1,
+            backgroundColor: isDark ? palette.cardElevated : '#F8FAFC',
+            borderColor: isDragging
+              ? palette.primary
+              : isDark
+                ? palette.border
+                : '#CBD5E1',
           },
           isDragging && styles.draggingCard,
         ]}
@@ -81,7 +82,7 @@ export function EventCard({
           hitSlop={8}
           accessibilityLabel="Mark event as not completed"
         >
-          <Ionicons name="checkmark-circle" size={21} color={palette.success} />
+          <Ionicons name="checkmark-circle" size={22} color={palette.success} />
         </Pressable>
 
         <View style={styles.completedInfo}>
@@ -94,12 +95,20 @@ export function EventCard({
           {event.time || categoryMeta || hasPositions ? (
             <View style={styles.completedMeta}>
               {categoryMeta ? (
-                <Ionicons name={categoryMeta.icon} size={12} color={categoryMeta.color} />
+                <View style={styles.completedCategoryRow}>
+                  <Ionicons name={categoryMeta.icon} size={12} color={categoryMeta.color} />
+                  <Text style={[styles.completedCategoryText, { color: categoryMeta.color }]}>
+                    {categoryMeta.label}
+                  </Text>
+                </View>
               ) : null}
               {event.time ? (
-                <Text style={[styles.completedTime, { color: palette.textMuted }]}>
-                  {displayTimeOnly(event.time)}
-                </Text>
+                <View style={styles.completedTimeRow}>
+                  <Ionicons name="time-outline" size={12} color={palette.textMuted} />
+                  <Text style={[styles.completedTime, { color: palette.textMuted }]}>
+                    {displayTimeOnly(event.time)}
+                  </Text>
+                </View>
               ) : null}
               {hasPositions ? (
                 <Text style={[styles.completedWinners, { color: palette.warning }]} numberOfLines={1}>
@@ -139,8 +148,14 @@ export function EventCard({
         isNextUpcoming && styles.nextUpcomingCard,
         {
           backgroundColor: palette.card,
-          borderColor: isDragging || isNextUpcoming ? palette.primary : palette.border,
-          opacity: pressed && !isDragging ? 0.95 : 1,
+          borderWidth: isDragging ? 2 : isNextUpcoming ? 1.5 : 1,
+          borderColor:
+            isDragging || isNextUpcoming
+              ? palette.primary
+              : isDark
+                ? palette.border
+                : '#CBD5E1',
+          opacity: pressed && !isDragging ? 0.96 : 1,
         },
         isDragging && styles.draggingCard,
       ]}
@@ -167,7 +182,7 @@ export function EventCard({
             {event.program}
           </Text>
 
-          {(categoryMeta || event.time || isDraggable || isNextUpcoming) && (
+          {(categoryMeta || event.time || isNextUpcoming) && (
             <View style={styles.metaLine}>
               {isNextUpcoming ? (
                 <View style={[styles.upNextPill, { backgroundColor: palette.primarySoft }]}>
@@ -197,13 +212,6 @@ export function EventCard({
                   <Ionicons name="time-outline" size={14} color={palette.primary} />
                   <Text style={[styles.time, { color: palette.textSecondary }]}>
                     {displayTimeOnly(event.time)}
-                  </Text>
-                </View>
-              ) : isDraggable ? (
-                <View style={styles.timeRow}>
-                  <Ionicons name="reorder-three-outline" size={15} color={palette.textMuted} />
-                  <Text style={[styles.dragHint, { color: palette.textMuted }]}>
-                    No time • Hold to move
                   </Text>
                 </View>
               ) : null}
@@ -280,32 +288,30 @@ export function EventCard({
 const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
-    borderWidth: 1,
     padding: 16,
     gap: 10,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
   nextUpcomingCard: {
-    borderWidth: 1.5,
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 10,
-    elevation: 5,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
   },
   completedCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 12,
     gap: 10,
-    shadowColor: '#0F172A',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 3,
@@ -313,22 +319,33 @@ const styles = StyleSheet.create({
   },
   completedInfo: {
     flex: 1,
+    gap: 3,
+  },
+  completedTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    textDecorationLine: 'line-through',
+  },
+  completedMeta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: 8,
     rowGap: 2,
   },
-  completedTitle: {
-    flexShrink: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    textDecorationLine: 'line-through',
-  },
-  completedMeta: {
+  completedCategoryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
+  },
+  completedCategoryText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  completedTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   completedTime: {
     fontSize: 12,
@@ -408,10 +425,6 @@ const styles = StyleSheet.create({
   },
   time: {
     fontSize: 13,
-    fontWeight: '500',
-  },
-  dragHint: {
-    fontSize: 12,
     fontWeight: '500',
   },
   badge: {

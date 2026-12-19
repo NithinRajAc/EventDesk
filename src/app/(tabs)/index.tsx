@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DraggableEventRow } from '@/components/DraggableEventRow';
 import { DEFAULT_SCRIPT_URL } from '@/config/defaults';
@@ -29,6 +29,7 @@ import {
 
 export default function EventsScreen() {
   const palette = usePalette();
+  const insets = useSafeAreaInsets();
   const {
     events,
     settings,
@@ -277,14 +278,6 @@ export default function EventsScreen() {
               <Ionicons name="sync-outline" size={20} color={palette.primary} />
             )}
           </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/event-form')}
-            style={[styles.addButton, { backgroundColor: palette.primary }]}
-          >
-            <Ionicons name="add" size={20} color={palette.primaryText} />
-            <Text style={[styles.addButtonText, { color: palette.primaryText }]}>Add Event</Text>
-          </Pressable>
         </View>
       </View>
 
@@ -381,7 +374,10 @@ export default function EventsScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: 96 + (isConfigured ? insets.bottom : 0) },
+        ]}
         scrollEnabled={!draggingId}
         refreshControl={
           <RefreshControl
@@ -403,7 +399,7 @@ export default function EventsScreen() {
             <Text style={[styles.emptySubtitle, { color: palette.textSecondary }]}>
               {query
                 ? 'Try searching for a different program or participant.'
-                : 'Tap "Add Event" to create an event with photos & audio, or pull down to sync rows from your Google Sheet.'}
+                : 'Tap + to create an event with photos & audio, or pull down to sync rows from your Google Sheet.'}
             </Text>
           </View>
         ) : (
@@ -434,6 +430,22 @@ export default function EventsScreen() {
           </View>
         )}
       </ScrollView>
+
+      <Pressable
+        onPress={() => router.push('/event-form')}
+        accessibilityLabel="Add Event"
+        style={({ pressed }) => [
+          styles.fab,
+          {
+            backgroundColor: palette.primary,
+            bottom: 20 + (isConfigured ? insets.bottom : 0),
+            opacity: pressed ? 0.88 : 1,
+            transform: [{ scale: pressed ? 0.95 : 1 }],
+          },
+        ]}
+      >
+        <Ionicons name="add" size={28} color={palette.primaryText} />
+      </Pressable>
     </SafeAreaView>
   );
 }
@@ -487,17 +499,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addButton: {
-    flexDirection: 'row',
+  fab: {
+    position: 'absolute',
+    right: 18,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    height: 40,
-    borderRadius: 12,
-  },
-  addButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
+    justifyContent: 'center',
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 8,
   },
   controlsWrap: {
     paddingHorizontal: 16,
