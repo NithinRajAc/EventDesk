@@ -32,6 +32,9 @@ if [ ! -f "android/local.properties" ] && [ -n "${ANDROID_HOME:-}" ]; then
   printf 'sdk.dir=%s\n' "${ANDROID_HOME}" > android/local.properties
 fi
 
+echo "Clearing cached JS bundle so .env.local values are picked up..."
+rm -rf android/app/build/generated/assets/react/release android/app/build/generated/res/react/release
+
 echo "Building and installing release APK on device ${DEVICE_SERIAL}..."
 ./android/gradlew -p android installRelease
 

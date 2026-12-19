@@ -5,3 +5,6 @@
  */
 export const DEFAULT_SCRIPT_URL = (process.env.EXPO_PUBLIC_SCRIPT_URL ?? '').trim();
 export const DEFAULT_API_SECRET = (process.env.EXPO_PUBLIC_API_SECRET ?? '').trim();
+export const DEFAULT_EVENTS_TITLE =
+  (process.env.EXPO_PUBLIC_APP_TITLE ?? '').trim() || 'Events';
+export const DEFAULT_EVENT_LABEL = (process.env.EXPO_PUBLIC_EVENT_LABEL ?? '').trim();

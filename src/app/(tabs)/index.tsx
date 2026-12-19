@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -11,21 +11,28 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
-import { DraggableEventRow } from '@/components/DraggableEventRow';
-import { DEFAULT_SCRIPT_URL } from '@/config/defaults';
-import { useEvents } from '@/context/EventContext';
-import { usePalette } from '@/theme/palette';
-import { EventItem } from '@/types/event';
-import { showAppAlert } from '@/utils/appAlert';
-import { confirmAction } from '@/utils/confirm';
+import { DraggableEventRow } from "@/components/DraggableEventRow";
+import {
+  DEFAULT_EVENT_LABEL,
+  DEFAULT_EVENTS_TITLE,
+  DEFAULT_SCRIPT_URL,
+} from "@/config/defaults";
+import { useEvents } from "@/context/EventContext";
+import { usePalette } from "@/theme/palette";
+import { EventItem } from "@/types/event";
+import { showAppAlert } from "@/utils/appAlert";
+import { confirmAction } from "@/utils/confirm";
 import {
   getCurrentRoundedMinutes,
   hasValidTime,
   parseTimeToMinutes,
-} from '@/utils/timeSlot';
+} from "@/utils/timeSlot";
 
 export default function EventsScreen() {
   const palette = usePalette();
@@ -44,14 +51,16 @@ export default function EventsScreen() {
     retryPendingEvent,
   } = useEvents();
 
-  const [query, setQuery] = useState('');
-  const [nowMinuteKey, setNowMinuteKey] = useState(() => getCurrentRoundedMinutes(1));
+  const [query, setQuery] = useState("");
+  const [nowMinuteKey, setNowMinuteKey] = useState(() =>
+    getCurrentRoundedMinutes(1),
+  );
 
   useEffect(() => {
     const refreshNow = () => setNowMinuteKey(getCurrentRoundedMinutes(1));
     const interval = setInterval(refreshNow, 30000);
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshNow();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshNow();
     });
     return () => {
       clearInterval(interval);
@@ -85,33 +94,36 @@ export default function EventsScreen() {
         ev.program.toLowerCase().includes(q) ||
         ev.participants.toLowerCase().includes(q) ||
         ev.time.toLowerCase().includes(q) ||
-        (ev.category ?? '').toLowerCase().includes(q) ||
-        (ev.firstPosition ?? '').toLowerCase().includes(q) ||
-        (ev.secondPosition ?? '').toLowerCase().includes(q)
+        (ev.category ?? "").toLowerCase().includes(q) ||
+        (ev.firstPosition ?? "").toLowerCase().includes(q) ||
+        (ev.secondPosition ?? "").toLowerCase().includes(q),
     );
   }, [events, query]);
 
   const nextUpcomingId = useMemo(() => {
     const upcomingTimed = events.filter(
-      (ev) => !ev.completed && parseTimeToMinutes(ev.time) !== null
+      (ev) => !ev.completed && parseTimeToMinutes(ev.time) !== null,
     );
     if (upcomingTimed.length === 0) {
       return null;
     }
     const nearOrFuture = upcomingTimed.find(
-      (ev) => (parseTimeToMinutes(ev.time) ?? 0) >= nowMinuteKey - 15
+      (ev) => (parseTimeToMinutes(ev.time) ?? 0) >= nowMinuteKey - 15,
     );
     return (nearOrFuture ?? upcomingTimed[0]).id;
   }, [events, nowMinuteKey]);
 
   const hasTimedEvents = useMemo(
     () => filteredEvents.some((ev) => hasValidTime(ev.time)),
-    [filteredEvents]
+    [filteredEvents],
   );
 
-  const handleMeasure = useCallback((id: string, layout: { y: number; height: number }) => {
-    layoutsRef.current[id] = layout;
-  }, []);
+  const handleMeasure = useCallback(
+    (id: string, layout: { y: number; height: number }) => {
+      layoutsRef.current[id] = layout;
+    },
+    [],
+  );
 
   const handleDragStart = useCallback((id: string, index: number) => {
     dragStateRef.current = { id, startIndex: index, hoverIndex: index };
@@ -184,44 +196,60 @@ export default function EventsScreen() {
   }, [reorderEvents]);
 
   const draggedRowSpan = draggingId
-    ? layoutsRef.current[draggingId]?.height ?? 140
+    ? (layoutsRef.current[draggingId]?.height ?? 140)
     : 0;
 
   const getSlotShiftY = (index: number): number => {
     if (!draggingId || dragStartIndex < 0 || hoverIndex < 0) return 0;
     if (index === dragStartIndex) return 0;
-    if (hoverIndex > dragStartIndex && index > dragStartIndex && index <= hoverIndex) {
+    if (
+      hoverIndex > dragStartIndex &&
+      index > dragStartIndex &&
+      index <= hoverIndex
+    ) {
       return -draggedRowSpan;
     }
-    if (hoverIndex < dragStartIndex && index >= hoverIndex && index < dragStartIndex) {
+    if (
+      hoverIndex < dragStartIndex &&
+      index >= hoverIndex &&
+      index < dragStartIndex
+    ) {
       return draggedRowSpan;
     }
     return 0;
   };
 
   const handleEdit = (event: EventItem) => {
-    router.push({ pathname: '/event-form', params: { eventId: event.id } });
+    router.push({ pathname: "/event-form", params: { eventId: event.id } });
   };
 
   const handleDelete = (event: EventItem) => {
     confirmAction(
-      'Delete Event',
+      "Delete Event",
       `Remove "${event.program}" from the app and Google Sheet?`,
-      'Delete',
+      "Delete",
       () => {
         void removeEvent(event).then((res) => {
           if (!res.ok && res.error) {
-            showAppAlert({ title: 'Delete Warning', message: res.error, tone: 'warning' });
+            showAppAlert({
+              title: "Delete Warning",
+              message: res.error,
+              tone: "warning",
+            });
           }
         });
-      }
+      },
     );
   };
 
   const handleRetry = async (event: EventItem) => {
     const res = await retryPendingEvent(event);
     if (!res.ok && res.error) {
-      showAppAlert({ title: 'Sync Failed', message: res.error, tone: 'danger' });
+      showAppAlert({
+        title: "Sync Failed",
+        message: res.error,
+        tone: "danger",
+      });
     }
   };
 
@@ -230,30 +258,50 @@ export default function EventsScreen() {
   };
 
   const formatLastSynced = (iso?: string) => {
-    if (!iso) return 'Not synced yet';
+    if (!iso) return "Not synced yet";
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return 'Synced';
-    return `Synced ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    if (Number.isNaN(d.getTime())) return "Synced";
+    return `Synced ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]} edges={['top']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: palette.bg }]}
+      edges={["top"]}
+    >
       <View style={styles.header}>
         <View style={styles.headerTitleBlock}>
-          <Text style={[styles.title, { color: palette.text }]}>Events</Text>
+          {DEFAULT_EVENT_LABEL ? (
+            <Text
+              style={[styles.eventEyebrow, { color: palette.text }]}
+              numberOfLines={1}
+            >
+              {DEFAULT_EVENT_LABEL}
+            </Text>
+          ) : null}
+          <Text
+            style={[styles.title, { color: palette.text }]}
+            numberOfLines={2}
+          >
+            {DEFAULT_EVENTS_TITLE}
+          </Text>
           <View style={styles.statusRow}>
             <View
               style={[
                 styles.dot,
-                { backgroundColor: isConfigured ? palette.success : palette.warning },
+                {
+                  backgroundColor: isConfigured
+                    ? palette.success
+                    : palette.warning,
+                },
               ]}
             />
             <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
               {isSyncing
-                ? 'Syncing with Google Sheet...'
+                ? "Syncing with Google Sheet..."
                 : isConfigured
                   ? formatLastSynced(settings.lastSyncedAt)
-                  : 'Sheet not connected'}
+                  : "Sheet not connected"}
             </Text>
           </View>
         </View>
@@ -297,8 +345,12 @@ export default function EventsScreen() {
             style={[styles.searchInput, { color: palette.text }]}
           />
           {query.length > 0 ? (
-            <Pressable onPress={() => setQuery('')}>
-              <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+            <Pressable onPress={() => setQuery("")}>
+              <Ionicons
+                name="close-circle"
+                size={18}
+                color={palette.textMuted}
+              />
             </Pressable>
           ) : null}
         </View>
@@ -307,7 +359,10 @@ export default function EventsScreen() {
           <View
             style={[
               styles.pendingStrip,
-              { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+              {
+                backgroundColor: palette.primarySoft,
+                borderColor: palette.primary,
+              },
             ]}
           >
             <Text style={[styles.pendingText, { color: palette.primary }]}>
@@ -319,22 +374,36 @@ export default function EventsScreen() {
 
         {!isConfigured ? (
           <Pressable
-            onPress={() => router.push('/settings')}
+            onPress={() => router.push("/settings")}
             style={[
               styles.banner,
-              { backgroundColor: palette.warningSoft, borderColor: palette.warning },
+              {
+                backgroundColor: palette.warningSoft,
+                borderColor: palette.warning,
+              },
             ]}
           >
-            <Ionicons name="information-circle-outline" size={20} color={palette.warning} />
+            <Ionicons
+              name="information-circle-outline"
+              size={20}
+              color={palette.warning}
+            />
             <View style={styles.bannerBody}>
               <Text style={[styles.bannerTitle, { color: palette.text }]}>
                 Connect Google Sheets & Drive
               </Text>
-              <Text style={[styles.bannerText, { color: palette.textSecondary }]}>
-                Tap here to paste your Apps Script Web App URL and enable live two-way sync.
+              <Text
+                style={[styles.bannerText, { color: palette.textSecondary }]}
+              >
+                Tap here to paste your Apps Script Web App URL and enable live
+                two-way sync.
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={palette.textSecondary} />
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={palette.textSecondary}
+            />
           </Pressable>
         ) : null}
 
@@ -342,18 +411,31 @@ export default function EventsScreen() {
           <Pressable
             onPress={() => {
               if (!DEFAULT_SCRIPT_URL) {
-                router.push('/settings');
+                router.push("/settings");
               }
             }}
             style={[
               styles.banner,
-              { backgroundColor: palette.dangerSoft, borderColor: palette.danger },
+              {
+                backgroundColor: palette.dangerSoft,
+                borderColor: palette.danger,
+              },
             ]}
           >
-            <Ionicons name="alert-circle-outline" size={20} color={palette.danger} />
-            <Text style={[styles.errorBannerText, { color: palette.text }]}>{syncError}</Text>
+            <Ionicons
+              name="alert-circle-outline"
+              size={20}
+              color={palette.danger}
+            />
+            <Text style={[styles.errorBannerText, { color: palette.text }]}>
+              {syncError}
+            </Text>
             {!DEFAULT_SCRIPT_URL ? (
-              <Ionicons name="chevron-forward" size={18} color={palette.textSecondary} />
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={palette.textSecondary}
+              />
             ) : null}
           </Pressable>
         ) : null}
@@ -362,13 +444,19 @@ export default function EventsScreen() {
           <View
             style={[
               styles.pendingStrip,
-              { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+              {
+                backgroundColor: palette.primarySoft,
+                borderColor: palette.primary,
+              },
             ]}
           >
             <Text style={[styles.pendingText, { color: palette.primary }]}>
-              {pendingCount} {pendingCount === 1 ? 'event' : 'events'} waiting to sync
+              {pendingCount} {pendingCount === 1 ? "event" : "events"} waiting
+              to sync
             </Text>
-            {isSaving ? <ActivityIndicator size="small" color={palette.primary} /> : null}
+            {isSaving ? (
+              <ActivityIndicator size="small" color={palette.primary} />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -390,16 +478,27 @@ export default function EventsScreen() {
       >
         {filteredEvents.length === 0 ? (
           <View style={styles.emptyState}>
-            <View style={[styles.emptyIconWrap, { backgroundColor: palette.primarySoft }]}>
-              <Ionicons name="calendar-clear-outline" size={34} color={palette.primary} />
+            <View
+              style={[
+                styles.emptyIconWrap,
+                { backgroundColor: palette.primarySoft },
+              ]}
+            >
+              <Ionicons
+                name="calendar-clear-outline"
+                size={34}
+                color={palette.primary}
+              />
             </View>
             <Text style={[styles.emptyTitle, { color: palette.text }]}>
-              {query ? 'No matching events' : 'No events yet'}
+              {query ? "No matching events" : "No events yet"}
             </Text>
-            <Text style={[styles.emptySubtitle, { color: palette.textSecondary }]}>
+            <Text
+              style={[styles.emptySubtitle, { color: palette.textSecondary }]}
+            >
               {query
-                ? 'Try searching for a different program or participant.'
-                : 'Tap + to create an event with photos & audio, or pull down to sync rows from your Google Sheet.'}
+                ? "Try searching for a different program or participant."
+                : "Tap + to create an event with photos & audio, or pull down to sync rows from your Google Sheet."}
             </Text>
           </View>
         ) : (
@@ -432,7 +531,7 @@ export default function EventsScreen() {
       </ScrollView>
 
       <Pressable
-        onPress={() => router.push('/event-form')}
+        onPress={() => router.push("/event-form")}
         accessibilityLabel="Add Event"
         style={({ pressed }) => [
           styles.fab,
@@ -458,24 +557,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     gap: 12,
   },
   headerTitleBlock: {
     flex: 1,
-    gap: 2,
+  },
+  eventEyebrow: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+    marginBottom: -2,
   },
   title: {
     fontSize: 28,
-    fontWeight: '800',
+    fontWeight: "800",
     letterSpacing: -0.5,
+    includeFontPadding: false,
   },
   statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
+    marginTop: 3,
   },
   dot: {
     width: 8,
@@ -484,11 +591,11 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
   iconButton: {
@@ -496,18 +603,18 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 12,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   fab: {
-    position: 'absolute',
+    position: "absolute",
     right: 18,
     width: 58,
     height: 58,
     borderRadius: 29,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#2563EB',
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#2563EB",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 12,
@@ -519,8 +626,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 12,
     height: 44,
     borderRadius: 12,
@@ -532,8 +639,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
@@ -545,7 +652,7 @@ const styles = StyleSheet.create({
   },
   bannerTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   bannerText: {
     fontSize: 12,
@@ -553,12 +660,12 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   pendingStrip: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
@@ -566,7 +673,7 @@ const styles = StyleSheet.create({
   },
   pendingText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   listContent: {
     paddingHorizontal: 14,
@@ -577,7 +684,7 @@ const styles = StyleSheet.create({
     gap: 0,
   },
   emptyState: {
-    alignItems: 'center',
+    alignItems: "center",
     paddingVertical: 56,
     paddingHorizontal: 24,
     gap: 12,
@@ -586,16 +693,16 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   emptySubtitle: {
     fontSize: 14,
-    textAlign: 'center',
+    textAlign: "center",
     lineHeight: 20,
   },
 });

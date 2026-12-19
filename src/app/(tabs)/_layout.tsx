@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 
+import { DEFAULT_EVENTS_TITLE } from '@/config/defaults';
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 
@@ -27,7 +28,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Events',
+          title: DEFAULT_EVENTS_TITLE,
           tabBarIcon: ({ focused, size }) => (
             <Ionicons
               name={focused ? 'calendar' : 'calendar-outline'}
