@@ -71,7 +71,7 @@ export function EventCard({
           {
             backgroundColor: palette.cardElevated,
             borderColor: isDragging ? palette.primary : palette.border,
-            opacity: pressed && !isDragging ? 0.85 : 0.82,
+            opacity: pressed && !isDragging ? 0.92 : 1,
           },
           isDragging && styles.draggingCard,
         ]}
@@ -136,10 +136,11 @@ export function EventCard({
       onPress={() => onPress(event)}
       style={({ pressed }) => [
         styles.card,
+        isNextUpcoming && styles.nextUpcomingCard,
         {
           backgroundColor: palette.card,
           borderColor: isDragging || isNextUpcoming ? palette.primary : palette.border,
-          opacity: pressed && !isDragging ? 0.94 : 1,
+          opacity: pressed && !isDragging ? 0.95 : 1,
         },
         isDragging && styles.draggingCard,
       ]}
@@ -282,6 +283,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     gap: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  nextUpcomingCard: {
+    borderWidth: 1.5,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 5,
   },
   completedCard: {
     flexDirection: 'row',
@@ -291,6 +305,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
     gap: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   completedInfo: {
     flex: 1,
