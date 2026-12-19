@@ -67,8 +67,10 @@ type ImageEntry =
   | { kind: 'local'; id: string; attachment: MediaAttachment; isExistingPending?: boolean };
 
 type MeasurableNode = {
-  measureInWindow: (
-    callback: (x: number, y: number, width: number, height: number) => void
+  measureLayout: (
+    relativeToNativeComponentRef: React.ComponentRef<typeof View>,
+    onSuccess: (left: number, top: number, width: number, height: number) => void,
+    onFail?: () => void
   ) => void;
 };
 
@@ -114,47 +116,55 @@ export default function EventFormScreen() {
 
   const keyboardHeight = useKeyboardHeight();
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const scrollContentRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const scrollOffsetRef = useRef(0);
   const focusedFieldKeyRef = useRef<string | null>(null);
   const fieldRefs = useRef<Record<string, MeasurableNode | null>>({});
   const keyboardHeightRef = useRef(keyboardHeight);
+  const prevKeyboardHeightRef = useRef(0);
   keyboardHeightRef.current = keyboardHeight;
 
   const ensureFieldAboveKeyboard = useCallback((fieldKey: string, kbHeight: number) => {
     const sv = scrollViewRef.current;
+    const content = scrollContentRef.current;
     const node = fieldRefs.current[fieldKey];
-    if (!sv || !node || kbHeight <= 0) return;
+    if (!sv || !content || !node || kbHeight <= 0) return;
 
     sv.measureInWindow((_sx, svY, _sw, svHeight) => {
-      node.measureInWindow((_fx, fieldY, _fw, fieldHeight) => {
-        const screenHeight = Dimensions.get('window').height;
-        const visibleBottom = Math.min(svY + svHeight, screenHeight - kbHeight);
-        const desiredBottom = Math.max(svY + fieldHeight + 16, visibleBottom - 76);
-        const fieldBottom = fieldY + fieldHeight;
+      node.measureLayout(
+        content,
+        (_fx, fieldTop, _fw, fieldHeight) => {
+          const screenHeight = Dimensions.get('window').height;
+          const visibleHeight =
+            Platform.OS === 'android'
+              ? Math.min(svHeight, Math.max(200, screenHeight - svY - kbHeight))
+              : svHeight;
 
-        if (fieldBottom > desiredBottom) {
-          const delta = fieldBottom - desiredBottom;
-          sv.scrollTo({
-            y: Math.max(0, scrollOffsetRef.current + delta),
-            animated: true,
-          });
-        } else if (fieldY < svY + 12) {
-          const delta = svY + 12 - fieldY;
-          sv.scrollTo({
-            y: Math.max(0, scrollOffsetRef.current - delta),
-            animated: true,
-          });
-        }
-      });
+          const fieldBottom = fieldTop + fieldHeight;
+          const desiredClearance = 56;
+          const currentScrollY = scrollOffsetRef.current;
+
+          if (fieldBottom > currentScrollY + visibleHeight - desiredClearance) {
+            const targetY = Math.max(0, fieldBottom - (visibleHeight - desiredClearance));
+            sv.scrollTo({ y: targetY, animated: true });
+          } else if (fieldTop < currentScrollY + 16) {
+            sv.scrollTo({ y: Math.max(0, fieldTop - 16), animated: true });
+          }
+        },
+        () => {}
+      );
     });
   }, []);
 
   useEffect(() => {
+    const wasHidden = prevKeyboardHeightRef.current === 0;
+    prevKeyboardHeightRef.current = keyboardHeight;
     const activeKey = focusedFieldKeyRef.current;
-    if (keyboardHeight > 0 && activeKey) {
+
+    if (wasHidden && keyboardHeight > 0 && activeKey) {
       const timer = setTimeout(() => {
         ensureFieldAboveKeyboard(activeKey, keyboardHeight);
-      }, 150);
+      }, 60);
       return () => clearTimeout(timer);
     }
   }, [keyboardHeight, ensureFieldAboveKeyboard]);
@@ -163,9 +173,7 @@ export default function EventFormScreen() {
     (fieldKey: string) => {
       focusedFieldKeyRef.current = fieldKey;
       if (keyboardHeightRef.current > 0) {
-        requestAnimationFrame(() => {
-          ensureFieldAboveKeyboard(fieldKey, keyboardHeightRef.current);
-        });
+        ensureFieldAboveKeyboard(fieldKey, keyboardHeightRef.current);
       }
     },
     [ensureFieldAboveKeyboard]
@@ -565,22 +573,14 @@ export default function EventFormScreen() {
         onScroll={(e) => {
           scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
         }}
-        onContentSizeChange={() => {
-          const activeKey = focusedFieldKeyRef.current;
-          if (activeKey && keyboardHeightRef.current > 0) {
-            requestAnimationFrame(() => {
-              ensureFieldAboveKeyboard(activeKey, keyboardHeightRef.current);
-            });
-          }
-        }}
         scrollEventThrottle={16}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: 48 + (Platform.OS === 'android' ? keyboardHeight + 120 : 40) },
+          { paddingBottom: 48 + (Platform.OS === 'android' && keyboardHeight > 0 ? keyboardHeight + 48 : 0) },
         ]}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
       >
+        <View ref={scrollContentRef} collapsable={false} style={styles.scrollInner}>
         {/* 1. Program, Time Slot & Participants */}
         <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <Text style={[styles.label, { color: palette.text }]}>Program *</Text>
@@ -1226,6 +1226,7 @@ export default function EventFormScreen() {
             </ScrollView>
           ) : null}
         </View>
+        </View>
       </ScrollView>
 
       <View
@@ -1294,8 +1295,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    gap: 14,
     paddingBottom: 40,
+  },
+  scrollInner: {
+    gap: 14,
   },
   section: {
     borderRadius: 16,
