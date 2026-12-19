@@ -25,15 +25,30 @@ const HEADERS = [
   "Program",
   "Time",
   "Participants",
-  "Image Link",
-  "Audio Link",
-  "Updated At",
-  "YouTube Link",
   "Category",
   "Completed",
   "First Position",
   "Second Position",
+  "Image Link",
+  "Audio Link",
+  "YouTube Link",
+  "Updated At",
 ];
+
+const COL = {
+  ID: 0,
+  PROGRAM: 1,
+  TIME: 2,
+  PARTICIPANTS: 3,
+  CATEGORY: 4,
+  COMPLETED: 5,
+  FIRST_POSITION: 6,
+  SECOND_POSITION: 7,
+  IMAGE_LINK: 8,
+  AUDIO_LINK: 9,
+  YOUTUBE_LINK: 10,
+  UPDATED_AT: 11,
+};
 
 /**
  * Handles GET requests from the React Native app to fetch all events from the Sheet.
@@ -70,18 +85,18 @@ function doGet(e) {
       const displayRow = displayValues[i];
       const rowNumber = i + 2;
 
-      const program = String(row[1] || '').trim();
-      const time = formatTimeLabel_(row[2], displayRow[2], getSheetTimeZone_(sheet));
-      const participants = String(row[3] || '').trim();
-      const imageUrls = parseImageLinks_(row[4]);
+      const program = String(row[COL.PROGRAM] || '').trim();
+      const time = formatTimeLabel_(row[COL.TIME], displayRow[COL.TIME], getSheetTimeZone_(sheet));
+      const participants = String(row[COL.PARTICIPANTS] || '').trim();
+      const category = String(row[COL.CATEGORY] || '').trim().toLowerCase();
+      const completed = parseCompleted_(row[COL.COMPLETED]);
+      const firstPosition = String(row[COL.FIRST_POSITION] || '').trim();
+      const secondPosition = String(row[COL.SECOND_POSITION] || '').trim();
+      const imageUrls = parseImageLinks_(row[COL.IMAGE_LINK]);
       const imageUrl = imageUrls.join('\n');
-      const audioUrl = String(row[5] || '').trim();
-      const updatedAt = formatTimestampLocal_(row[6], getSheetTimeZone_(sheet));
-      const youtubeUrl = String(row[7] || '').trim();
-      const category = String(row[8] || '').trim().toLowerCase();
-      const completed = parseCompleted_(row[9]);
-      const firstPosition = String(row[10] || '').trim();
-      const secondPosition = String(row[11] || '').trim();
+      const audioUrl = String(row[COL.AUDIO_LINK] || '').trim();
+      const youtubeUrl = String(row[COL.YOUTUBE_LINK] || '').trim();
+      const updatedAt = formatTimestampLocal_(row[COL.UPDATED_AT], getSheetTimeZone_(sheet));
 
       // Skip completely blank rows
       if (
@@ -100,10 +115,10 @@ function doGet(e) {
 
       // If the user added a row manually in Google Sheets without an ID,
       // generate and backfill one so future updates stay linked.
-      let id = String(row[0] || "").trim();
+      let id = String(row[COL.ID] || "").trim();
       if (!id) {
         id = Utilities.getUuid();
-        sheet.getRange(rowNumber, 1).setValue(id);
+        sheet.getRange(rowNumber, COL.ID + 1).setValue(id);
       }
 
       events.push({
@@ -211,7 +226,7 @@ function handleCreate_(sheet, payload) {
   }
 
   const nextRow = sheet.getLastRow() + 1;
-  sheet.getRange(nextRow, 3).setNumberFormat("@");
+  sheet.getRange(nextRow, COL.TIME + 1).setNumberFormat("@");
   sheet
     .getRange(nextRow, 1, 1, HEADERS.length)
     .setValues([
@@ -220,14 +235,14 @@ function handleCreate_(sheet, payload) {
         program,
         time,
         participants,
-        imageUrl,
-        audioUrl,
-        updatedAt,
-        youtubeUrl,
         category,
         formatCompletedLabel_(completed),
         firstPosition,
         secondPosition,
+        imageUrl,
+        audioUrl,
+        youtubeUrl,
+        updatedAt,
       ],
     ]);
 
@@ -279,20 +294,20 @@ function handleUpdate_(sheet, payload) {
   const program =
     payload.program !== undefined
       ? String(payload.program).trim()
-      : String(existingRow[1] || "");
+      : String(existingRow[COL.PROGRAM] || "");
   const time =
     payload.time !== undefined
       ? String(payload.time).trim()
-      : formatTimeLabel_(existingRow[2], existingDisplayRow[2], tz);
+      : formatTimeLabel_(existingRow[COL.TIME], existingDisplayRow[COL.TIME], tz);
   const participants =
     payload.participants !== undefined
       ? String(payload.participants).trim()
-      : String(existingRow[3] || "");
+      : String(existingRow[COL.PARTICIPANTS] || "");
 
-  const oldImageUrls = parseImageLinks_(existingRow[4]);
-  const oldAudioUrl = String(existingRow[5] || "").trim();
+  const oldImageUrls = parseImageLinks_(existingRow[COL.IMAGE_LINK]);
+  const oldAudioUrl = String(existingRow[COL.AUDIO_LINK] || "").trim();
 
-  const imageUrls = resolveImageUrls_(payload, existingRow[4], id);
+  const imageUrls = resolveImageUrls_(payload, existingRow[COL.IMAGE_LINK], id);
   const imageUrl = imageUrls.join("\n");
   let audioUrl =
     payload.audioUrl !== undefined
@@ -301,26 +316,26 @@ function handleUpdate_(sheet, payload) {
   const youtubeUrl =
     payload.youtubeUrl !== undefined
       ? String(payload.youtubeUrl).trim()
-      : String(existingRow[7] || "");
+      : String(existingRow[COL.YOUTUBE_LINK] || "");
   const category =
     payload.category !== undefined
       ? String(payload.category).trim().toLowerCase()
-      : String(existingRow[8] || "").trim().toLowerCase();
+      : String(existingRow[COL.CATEGORY] || "").trim().toLowerCase();
   const completed =
     payload.completed !== undefined
       ? parseCompleted_(payload.completed)
-      : parseCompleted_(existingRow[9]);
+      : parseCompleted_(existingRow[COL.COMPLETED]);
   const firstPosition =
     category === "game"
       ? payload.firstPosition !== undefined
         ? String(payload.firstPosition).trim()
-        : String(existingRow[10] || "").trim()
+        : String(existingRow[COL.FIRST_POSITION] || "").trim()
       : "";
   const secondPosition =
     category === "game"
       ? payload.secondPosition !== undefined
         ? String(payload.secondPosition).trim()
-        : String(existingRow[11] || "").trim()
+        : String(existingRow[COL.SECOND_POSITION] || "").trim()
       : "";
 
   if (payload.audio && payload.audio.base64) {
@@ -328,7 +343,7 @@ function handleUpdate_(sheet, payload) {
   }
 
   const updatedAt = formatTimestampLocal_(new Date(), tz);
-  sheet.getRange(rowNumber, 3).setNumberFormat("@");
+  sheet.getRange(rowNumber, COL.TIME + 1).setNumberFormat("@");
   sheet
     .getRange(rowNumber, 1, 1, HEADERS.length)
     .setValues([
@@ -337,14 +352,14 @@ function handleUpdate_(sheet, payload) {
         program,
         time,
         participants,
-        imageUrl,
-        audioUrl,
-        updatedAt,
-        youtubeUrl,
         category,
         formatCompletedLabel_(completed),
         firstPosition,
         secondPosition,
+        imageUrl,
+        audioUrl,
+        youtubeUrl,
+        updatedAt,
       ],
     ]);
 
@@ -406,8 +421,8 @@ function handleDelete_(sheet, payload) {
   }
 
   const rowValues = sheet.getRange(rowNumber, 1, 1, HEADERS.length).getValues()[0];
-  const mediaUrls = parseImageLinks_(rowValues[4]);
-  const audioUrl = String(rowValues[5] || "").trim();
+  const mediaUrls = parseImageLinks_(rowValues[COL.IMAGE_LINK]);
+  const audioUrl = String(rowValues[COL.AUDIO_LINK] || "").trim();
   if (audioUrl) {
     mediaUrls.push(audioUrl);
   }
@@ -472,7 +487,7 @@ function trashUnreferencedDriveFiles_(sheet, candidateUrls) {
   const stillReferencedIds = {};
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
-    const mediaCols = sheet.getRange(2, 5, lastRow - 1, 2).getValues();
+    const mediaCols = sheet.getRange(2, COL.IMAGE_LINK + 1, lastRow - 1, 2).getValues();
     for (let i = 0; i < mediaCols.length; i++) {
       const imgUrls = parseImageLinks_(mediaCols[i][0]);
       for (let j = 0; j < imgUrls.length; j++) {
@@ -541,32 +556,97 @@ function getOrInitSheet_() {
     headerRange.setBackground("#1F2937");
     headerRange.setFontColor("#FFFFFF");
     sheet.setFrozenRows(1);
-  } else if (sheet.getLastColumn() < HEADERS.length) {
-    // Backfill newly added header columns (e.g. YouTube Link) on existing sheets
-    const startCol = sheet.getLastColumn() + 1;
-    const missingCount = HEADERS.length - sheet.getLastColumn();
-    const missingHeaders = HEADERS.slice(startCol - 1);
-    const missingRange = sheet.getRange(1, startCol, 1, missingCount);
-    missingRange.setValues([missingHeaders]);
-    missingRange.setFontWeight("bold");
-    missingRange.setBackground("#1F2937");
-    missingRange.setFontColor("#FFFFFF");
+  } else {
+    migrateSheetColumnsIfNeeded_(sheet);
   }
 
   setupTimeColumnPicker_(sheet);
+
+  if (!sheet.isColumnHiddenByUser(COL.ID + 1)) {
+    sheet.hideColumns(COL.ID + 1);
+  }
 
   return sheet;
 }
 
 /**
- * Configures Column C (Time) as plain text with a 15-minute dropdown time picker
- * so clicking a cell in Google Sheets offers readable local times without converting to 1899 UTC dates.
+ * Ensures existing sheets match HEADERS order (moving links & Updated At to the end)
+ * without losing or misaligning existing row values.
+ */
+function migrateSheetColumnsIfNeeded_(sheet) {
+  const currentColCount = Math.max(sheet.getLastColumn(), 1);
+  const existingHeaders = sheet.getRange(1, 1, 1, currentColCount).getValues()[0];
+
+  let needsMigration = currentColCount < HEADERS.length;
+  if (!needsMigration) {
+    for (let i = 0; i < HEADERS.length; i++) {
+      if (String(existingHeaders[i] || "").trim() !== HEADERS[i]) {
+        needsMigration = true;
+        break;
+      }
+    }
+  }
+  if (!needsMigration) return;
+
+  const headerIndexByKey = {};
+  for (let c = 0; c < existingHeaders.length; c++) {
+    const key = String(existingHeaders[c] || "").trim().toLowerCase();
+    if (key && headerIndexByKey[key] === undefined) {
+      headerIndexByKey[key] = c;
+    }
+  }
+
+  const lastRow = sheet.getLastRow();
+  const maxRows = Math.min(sheet.getMaxRows(), 500);
+  if (maxRows >= 2) {
+    sheet
+      .getRange(2, 1, maxRows - 1, Math.max(currentColCount, HEADERS.length))
+      .clearDataValidations();
+  }
+
+  if (lastRow > 1) {
+    const tz = getSheetTimeZone_(sheet);
+    const oldValues = sheet.getRange(2, 1, lastRow - 1, currentColCount).getValues();
+    const oldDisplays = sheet.getRange(2, 1, lastRow - 1, currentColCount).getDisplayValues();
+    const remapped = [];
+
+    for (let r = 0; r < oldValues.length; r++) {
+      const newRow = [];
+      for (let h = 0; h < HEADERS.length; h++) {
+        const srcIdx = headerIndexByKey[HEADERS[h].toLowerCase()];
+        let val = srcIdx !== undefined ? oldValues[r][srcIdx] : "";
+        if (h === COL.TIME && srcIdx !== undefined) {
+          val = formatTimeLabel_(val, oldDisplays[r][srcIdx], tz);
+        } else if (h === COL.UPDATED_AT && srcIdx !== undefined) {
+          val = formatTimestampLocal_(val, tz);
+        } else if (h === COL.COMPLETED && srcIdx !== undefined) {
+          val = formatCompletedLabel_(val);
+        }
+        newRow.push(val);
+      }
+      remapped.push(newRow);
+    }
+
+    sheet.getRange(2, COL.TIME + 1, remapped.length, 1).setNumberFormat("@");
+    sheet.getRange(2, 1, remapped.length, HEADERS.length).setValues(remapped);
+  }
+
+  const headerRange = sheet.getRange(1, 1, 1, HEADERS.length);
+  headerRange.setValues([HEADERS]);
+  headerRange.setFontWeight("bold");
+  headerRange.setBackground("#1F2937");
+  headerRange.setFontColor("#FFFFFF");
+  sheet.setFrozenRows(1);
+}
+
+/**
+ * Configures Time as plain text with a 15-minute dropdown picker and Completed as an Upcoming/Completed dropdown.
  */
 function setupTimeColumnPicker_(sheet) {
   const maxRows = Math.min(sheet.getMaxRows(), 500);
   if (maxRows < 2) return;
 
-  const timeColRange = sheet.getRange(2, 3, maxRows - 1, 1);
+  const timeColRange = sheet.getRange(2, COL.TIME + 1, maxRows - 1, 1);
   timeColRange.setNumberFormat("@");
 
   if (!timeColRange.getDataValidation()) {
@@ -585,7 +665,7 @@ function setupTimeColumnPicker_(sheet) {
     timeColRange.setDataValidation(timeRule);
   }
 
-  const completedColRange = sheet.getRange(2, 10, maxRows - 1, 1);
+  const completedColRange = sheet.getRange(2, COL.COMPLETED + 1, maxRows - 1, 1);
   if (!completedColRange.getDataValidation()) {
     const statusRule = SpreadsheetApp.newDataValidation()
       .requireValueInList(["Upcoming", "Completed"], true)
@@ -849,29 +929,29 @@ function sortSheetByTimeAndFindRow_(sheet, targetId, newlyAddedId) {
   let cellsNormalized = false;
 
   const entries = rows.map(function (row, idx) {
-    const rawTime = row[2];
-    const cleanTime = formatTimeLabel_(rawTime, displayRows[idx][2], tz);
+    const rawTime = row[COL.TIME];
+    const cleanTime = formatTimeLabel_(rawTime, displayRows[idx][COL.TIME], tz);
     if (rawTime instanceof Date || /^\d{4}-\d{2}-\d{2}T/.test(String(rawTime || "").trim())) {
-      row[2] = cleanTime;
+      row[COL.TIME] = cleanTime;
       cellsNormalized = true;
     }
-    const rawUpdated = row[6];
+    const rawUpdated = row[COL.UPDATED_AT];
     if (rawUpdated instanceof Date || /^\d{4}-\d{2}-\d{2}T/.test(String(rawUpdated || "").trim())) {
-      row[6] = formatTimestampLocal_(rawUpdated, tz);
+      row[COL.UPDATED_AT] = formatTimestampLocal_(rawUpdated, tz);
       cellsNormalized = true;
     }
-    const cleanCompletedLabel = formatCompletedLabel_(row[9]);
-    if (row[9] !== cleanCompletedLabel) {
-      row[9] = cleanCompletedLabel;
+    const cleanCompletedLabel = formatCompletedLabel_(row[COL.COMPLETED]);
+    if (row[COL.COMPLETED] !== cleanCompletedLabel) {
+      row[COL.COMPLETED] = cleanCompletedLabel;
       cellsNormalized = true;
     }
 
     return {
       idx: idx,
-      id: String(row[0] || '').trim(),
+      id: String(row[COL.ID] || '').trim(),
       row: row,
       minutes: parseTimeMinutes_(cleanTime || rawTime, tz),
-      updatedAt: String(row[6] || ''),
+      updatedAt: String(row[COL.UPDATED_AT] || ''),
     };
   });
 
@@ -952,13 +1032,13 @@ function sortSheetByTimeAndFindRow_(sheet, targetId, newlyAddedId) {
   });
 
   if (orderChanged || cellsNormalized) {
-    sheet.getRange(2, 3, lastRow - 1, 1).setNumberFormat("@");
+    sheet.getRange(2, COL.TIME + 1, lastRow - 1, 1).setNumberFormat("@");
     range.setValues(sortedRows);
   }
 
   if (!targetId) return -1;
   for (let i = 0; i < sortedRows.length; i++) {
-    if (String(sortedRows[i][0] || '').trim() === targetId) {
+    if (String(sortedRows[i][COL.ID] || '').trim() === targetId) {
       return i + 2;
     }
   }

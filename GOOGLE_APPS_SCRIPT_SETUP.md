@@ -7,7 +7,7 @@ Follow these steps to connect your **EventDesk** React Native app to Google Shee
 ## Step 1: Create a Google Sheet
 
 1. Go to [Google Sheets](https://sheets.google.com) and create a new spreadsheet (e.g., **Event Manager DB**).
-2. You can leave the sheet empty — the Apps Script will automatically create an `Events` tab and add the header columns (`ID`, `Program`, `Time`, `Participants`, `Image Link`, `Audio Link`, `Updated At`) on the first request.
+2. You can leave the sheet empty — the Apps Script will automatically create an `Events` tab, hide the internal `ID` column, and add the header columns (`Program`, `Time`, `Participants`, `Category`, `Completed`, `First Position`, `Second Position`, `Image Link`, `Audio Link`, `YouTube Link`, `Updated At`) on the first request.
 
 ---
 
