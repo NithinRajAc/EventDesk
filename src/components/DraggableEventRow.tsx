@@ -1,6 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Animated, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+} from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { EventCard } from '@/components/EventCard';
@@ -14,6 +22,7 @@ const FULL_SWIPE_THRESHOLD = -155;
 interface DraggableEventRowProps {
   event: EventItem;
   index: number;
+  showTimeline: boolean;
   isFirst: boolean;
   isLast: boolean;
   isNextUpcoming: boolean;
@@ -34,6 +43,7 @@ interface DraggableEventRowProps {
 export function DraggableEventRow({
   event,
   index,
+  showTimeline,
   isFirst,
   isLast,
   isNextUpcoming,
@@ -51,6 +61,7 @@ export function DraggableEventRow({
   onRetry,
 }: DraggableEventRowProps) {
   const palette = usePalette();
+  const isDark = useColorScheme() === 'dark';
   const swipeAnim = useRef(new Animated.Value(0)).current;
   const swipeOpenRef = useRef(false);
   const swipeStartXRef = useRef(0);
@@ -161,7 +172,11 @@ export function DraggableEventRow({
   const translateY = isDragging ? dragTranslationY : slotShiftY;
   const isCompleted = Boolean(event.completed);
   const isTimed = hasValidTime(event.time);
-  const lineColor = isCompleted ? palette.successSoft : palette.border;
+  const lineColor = isCompleted
+    ? palette.success
+    : isDark
+      ? 'rgba(96, 165, 250, 0.5)'
+      : 'rgba(37, 99, 235, 0.35)';
 
   return (
     <View
@@ -174,80 +189,88 @@ export function DraggableEventRow({
         },
       ]}
     >
-      {/* Vertical Timeline Rail */}
-      <View style={styles.timelineRail}>
-        <View
-          style={[
-            styles.railSegmentTop,
-            { backgroundColor: isFirst || isDragging ? 'transparent' : lineColor },
-          ]}
-        />
-
-        {isCompleted ? (
-          <View style={[styles.nodeCompleted, { backgroundColor: palette.success }]}>
-            <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-          </View>
-        ) : isNextUpcoming ? (
+      {/* Compact Continuous Vertical Timeline Rail */}
+      {showTimeline ? (
+        <View style={styles.timelineRail}>
           <View
             style={[
-              styles.nodeNextHalo,
-              { backgroundColor: palette.primarySoft, borderColor: palette.primary },
-            ]}
-          >
-            <View style={[styles.nodeNextDot, { backgroundColor: palette.primary }]} />
-          </View>
-        ) : isTimed ? (
-          <View
-            style={[
-              styles.nodeTimed,
-              { backgroundColor: palette.card, borderColor: palette.primary },
+              styles.railSegmentTop,
+              isCompleted && styles.railSegmentTopCompleted,
+              isFirst && styles.railSegmentFirst,
+              isFirst && isCompleted && styles.railSegmentFirstCompleted,
+              { backgroundColor: isDragging ? 'transparent' : lineColor },
             ]}
           />
-        ) : (
+
+          {isCompleted ? (
+            <View style={[styles.nodeCompleted, { backgroundColor: palette.success }]}>
+              <Ionicons name="checkmark" size={9} color="#FFFFFF" />
+            </View>
+          ) : isNextUpcoming ? (
+            <View
+              style={[
+                styles.nodeNextHalo,
+                { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+              ]}
+            >
+              <View style={[styles.nodeNextDot, { backgroundColor: palette.primary }]} />
+            </View>
+          ) : isTimed ? (
+            <View
+              style={[
+                styles.nodeTimed,
+                { backgroundColor: palette.card, borderColor: palette.primary },
+              ]}
+            />
+          ) : (
+            <View
+              style={[
+                styles.nodeUntimed,
+                { backgroundColor: palette.bg, borderColor: palette.textMuted },
+              ]}
+            />
+          )}
+
           <View
             style={[
-              styles.nodeUntimed,
-              { backgroundColor: palette.bg, borderColor: palette.textMuted },
+              styles.railSegmentBottom,
+              isLast && styles.railSegmentLast,
+              { backgroundColor: isDragging ? 'transparent' : lineColor },
             ]}
           />
-        )}
-
-        <View
-          style={[
-            styles.railSegmentBottom,
-            { backgroundColor: isLast || isDragging ? 'transparent' : lineColor },
-          ]}
-        />
-      </View>
+        </View>
+      ) : null}
 
       {/* Swipeable + Draggable Event Card */}
       <View style={styles.cardSlot}>
-        {showDeleteBg && !isDragging ? (
-          <View style={[styles.deleteBackdrop, { backgroundColor: palette.danger }]}>
-            <Pressable
-              onPress={handleDeletePress}
-              style={styles.deleteAction}
-              accessibilityLabel="Delete event"
-            >
-              <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
-              <Text style={styles.deleteText}>Delete</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        <View style={styles.cardInner}>
+          {showDeleteBg && !isDragging ? (
+            <View style={[styles.deleteBackdrop, { backgroundColor: palette.danger }]}>
+              <Pressable
+                onPress={handleDeletePress}
+                style={styles.deleteAction}
+                accessibilityLabel="Delete event"
+              >
+                <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
+                <Text style={styles.deleteText}>Delete</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
-        <GestureDetector gesture={gesture}>
-          <Animated.View style={{ transform: [{ translateX: swipeAnim }] }}>
-            <EventCard
-              event={event}
-              isDraggable={canDrag}
-              isDragging={isDragging}
-              isNextUpcoming={isNextUpcoming}
-              onPress={handleCardPress}
-              onToggleCompleted={onToggleCompleted}
-              onRetry={onRetry}
-            />
-          </Animated.View>
-        </GestureDetector>
+          <GestureDetector gesture={gesture}>
+            <Animated.View style={{ transform: [{ translateX: swipeAnim }] }}>
+              <EventCard
+                event={event}
+                isDraggable={canDrag}
+                isDragging={isDragging}
+                isNextUpcoming={isNextUpcoming}
+                onPress={handleCardPress}
+                onToggleCompleted={onToggleCompleted}
+                onRetry={onRetry}
+              />
+            </Animated.View>
+          </GestureDetector>
+        </View>
       </View>
     </View>
   );
@@ -257,56 +280,75 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    paddingVertical: 6,
-    gap: 10,
+    gap: 8,
   },
   timelineRail: {
-    width: 22,
+    width: 18,
     alignItems: 'center',
   },
   railSegmentTop: {
-    width: 2,
+    width: 2.5,
+    height: 26,
+  },
+  railSegmentTopCompleted: {
     height: 20,
   },
+  railSegmentFirst: {
+    marginTop: 6,
+    height: 20,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+  },
+  railSegmentFirstCompleted: {
+    height: 14,
+  },
   railSegmentBottom: {
-    width: 2,
+    width: 2.5,
     flex: 1,
   },
+  railSegmentLast: {
+    marginBottom: 6,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
+  },
   nodeCompleted: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nodeNextHalo: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nodeNextDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   nodeTimed: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
     borderWidth: 2.5,
   },
   nodeUntimed: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     borderWidth: 2,
     borderStyle: 'dashed',
   },
   cardSlot: {
     flex: 1,
+    paddingVertical: 6,
+  },
+  cardInner: {
     position: 'relative',
     borderRadius: 16,
   },

@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -43,6 +44,19 @@ export default function EventsScreen() {
   } = useEvents();
 
   const [query, setQuery] = useState('');
+  const [nowMinuteKey, setNowMinuteKey] = useState(() => getCurrentRoundedMinutes(1));
+
+  useEffect(() => {
+    const refreshNow = () => setNowMinuteKey(getCurrentRoundedMinutes(1));
+    const interval = setInterval(refreshNow, 30000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshNow();
+    });
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, []);
 
   // Drag-and-drop state for untimed events
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -75,18 +89,22 @@ export default function EventsScreen() {
   }, [events, query]);
 
   const nextUpcomingId = useMemo(() => {
-    const nowMins = getCurrentRoundedMinutes(1);
     const upcomingTimed = events.filter(
       (ev) => !ev.completed && parseTimeToMinutes(ev.time) !== null
     );
     if (upcomingTimed.length === 0) {
-      return events.find((ev) => !ev.completed)?.id ?? null;
+      return null;
     }
     const nearOrFuture = upcomingTimed.find(
-      (ev) => (parseTimeToMinutes(ev.time) ?? 0) >= nowMins - 15
+      (ev) => (parseTimeToMinutes(ev.time) ?? 0) >= nowMinuteKey - 15
     );
     return (nearOrFuture ?? upcomingTimed[0]).id;
-  }, [events]);
+  }, [events, nowMinuteKey]);
+
+  const hasTimedEvents = useMemo(
+    () => filteredEvents.some((ev) => hasValidTime(ev.time)),
+    [filteredEvents]
+  );
 
   const handleMeasure = useCallback((id: string, layout: { y: number; height: number }) => {
     layoutsRef.current[id] = layout;
@@ -393,6 +411,7 @@ export default function EventsScreen() {
                 key={item.id}
                 event={item}
                 index={idx}
+                showTimeline={hasTimedEvents}
                 isFirst={idx === 0}
                 isLast={idx === filteredEvents.length - 1}
                 isNextUpcoming={item.id === nextUpcomingId}
