@@ -38,48 +38,40 @@ export function EventCard({
     .map((p) => p.trim())
     .filter(Boolean);
 
-  const statusConfig =
-    event.syncStatus === 'synced'
-      ? {
-          label: 'Synced',
-          color: palette.success,
-          bg: palette.successSoft,
-          icon: 'checkmark-circle' as const,
-        }
-      : event.syncStatus === 'error'
-        ? {
-            label: 'Retry',
-            color: palette.danger,
-            bg: palette.dangerSoft,
-            icon: 'refresh-circle' as const,
-          }
-        : {
-            label: 'Pending',
-            color: palette.warning,
-            bg: palette.warningSoft,
-            icon: 'time' as const,
-          };
+  const renderSyncBadge = () => {
+    if (event.syncStatus === 'synced') {
+      return (
+        <View style={styles.syncIconWrap} accessibilityLabel="Synced to Google Sheet">
+          <Ionicons name="cloud-done-outline" size={17} color={palette.success} />
+        </View>
+      );
+    }
 
-  const renderSyncBadge = () =>
-    event.syncStatus !== 'synced' ? (
+    if (event.syncStatus === 'error') {
+      return (
+        <Pressable
+          onPress={() => onRetry(event)}
+          hitSlop={6}
+          style={[styles.badge, { backgroundColor: palette.dangerSoft }]}
+          accessibilityLabel="Sync failed, tap to retry"
+        >
+          <Ionicons name="cloud-offline-outline" size={13} color={palette.danger} />
+          <Text style={[styles.badgeText, { color: palette.danger }]}>Retry</Text>
+        </Pressable>
+      );
+    }
+
+    return (
       <Pressable
         onPress={() => onRetry(event)}
-        style={[styles.badge, { backgroundColor: statusConfig.bg }]}
-        accessibilityLabel="Retry sync"
+        hitSlop={6}
+        style={styles.syncIconWrap}
+        accessibilityLabel="Pending sync"
       >
-        <Ionicons name={statusConfig.icon} size={13} color={statusConfig.color} />
-        <Text style={[styles.badgeText, { color: statusConfig.color }]}>
-          {statusConfig.label}
-        </Text>
+        <Ionicons name="cloud-upload-outline" size={17} color={palette.warning} />
       </Pressable>
-    ) : (
-      <View style={[styles.badge, { backgroundColor: statusConfig.bg }]}>
-        <Ionicons name={statusConfig.icon} size={13} color={statusConfig.color} />
-        <Text style={[styles.badgeText, { color: statusConfig.color }]}>
-          {statusConfig.label}
-        </Text>
-      </View>
     );
+  };
 
   if (isCompleted) {
     return (
@@ -406,6 +398,11 @@ const styles = StyleSheet.create({
   time: {
     fontSize: 13,
     fontWeight: '500',
+  },
+  syncIconWrap: {
+    padding: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badge: {
     flexDirection: 'row',
