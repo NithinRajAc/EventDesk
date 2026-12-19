@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
 } from 'react-native';
 
@@ -20,24 +21,65 @@ import {
 interface TimePickerModalProps {
   visible: boolean;
   initialMinutes: number;
+  canClear?: boolean;
   onCancel: () => void;
+  onClear?: () => void;
   onConfirm: (minutes: number, formattedTime: string) => void;
 }
 
 const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const MINUTES = Array.from({ length: 60 }, (_, idx) => idx);
 const QUICK_MINUTES = [0, 15, 30, 45];
+const CELL_HEIGHT = 40;
+const CELL_MARGIN_V = 2;
+const ROW_STEP = CELL_HEIGHT + CELL_MARGIN_V * 2;
+const SCROLL_CONTENT_PADDING_V = 4;
 
 export function TimePickerModal({
   visible,
   initialMinutes,
+  canClear = false,
   onCancel,
+  onClear,
   onConfirm,
 }: TimePickerModalProps) {
   const palette = usePalette();
+  const isDark = useColorScheme() === 'dark';
+  const trayBg = isDark ? '#0B1324' : '#F1F5F9';
+  const activeChipBg = isDark ? palette.cardElevated : '#FFFFFF';
   const [hour12, setHour12] = useState(10);
   const [minute, setMinute] = useState(0);
   const [period, setPeriod] = useState<'AM' | 'PM'>('AM');
+
+  const hourScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const minuteScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const hourColHeightRef = useRef(168);
+  const minuteColHeightRef = useRef(168);
+  const needsInitialScrollRef = useRef(false);
+
+  const scrollToTime = useCallback((targetHour12: number, targetMinute: number, animated: boolean) => {
+    const hourIndex = HOURS.indexOf(targetHour12);
+    if (hourIndex >= 0) {
+      const hourY = Math.max(
+        0,
+        SCROLL_CONTENT_PADDING_V +
+          hourIndex * ROW_STEP -
+          (hourColHeightRef.current - ROW_STEP) / 2
+      );
+      hourScrollRef.current?.scrollTo({ y: hourY, animated });
+    }
+
+    const minuteIndex = MINUTES.indexOf(targetMinute);
+    if (minuteIndex >= 0) {
+      const minuteY = Math.max(
+        0,
+        SCROLL_CONTENT_PADDING_V +
+          minuteIndex * ROW_STEP -
+          (minuteColHeightRef.current - ROW_STEP) / 2
+      );
+      minuteScrollRef.current?.scrollTo({ y: minuteY, animated });
+    }
+  }, []);
 
   useEffect(() => {
     if (visible) {
@@ -45,66 +87,106 @@ export function TimePickerModal({
       setHour12(split.hour12);
       setMinute(split.minute);
       setPeriod(split.period);
+      needsInitialScrollRef.current = true;
+
+      const timer = setTimeout(() => {
+        scrollToTime(split.hour12, split.minute, false);
+        needsInitialScrollRef.current = false;
+      }, 60);
+      return () => clearTimeout(timer);
     }
-  }, [visible, initialMinutes]);
+    needsInitialScrollRef.current = false;
+  }, [visible, initialMinutes, scrollToTime]);
 
   const totalMinutes = joinMinutes12h(hour12, minute, period);
   const formattedPreview = formatMinutesToTime(totalMinutes);
+
+  const selectQuickMinute = (qm: number) => {
+    setMinute(qm);
+    scrollToTime(hour12, qm, true);
+  };
 
   const setNow = () => {
     const split = splitMinutes12h(getCurrentRoundedMinutes(1));
     setHour12(split.hour12);
     setMinute(split.minute);
     setPeriod(split.period);
+    scrollToTime(split.hour12, split.minute, true);
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      transparent
+      statusBarTranslucent
+      animationType="fade"
+      onRequestClose={onCancel}
+    >
       <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
         <View
           style={[
             styles.sheet,
-            { backgroundColor: palette.card, borderColor: palette.border },
+            {
+              backgroundColor: palette.card,
+              borderColor: isDark ? palette.border : 'rgba(15, 23, 42, 0.08)',
+            },
           ]}
         >
           <View style={styles.headerRow}>
-            <Text style={[styles.title, { color: palette.text }]}>Select Time Slot</Text>
-            <Pressable
-              onPress={setNow}
-              style={[styles.nowBtn, { backgroundColor: palette.primarySoft }]}
-            >
-              <Ionicons name="time-outline" size={14} color={palette.primary} />
-              <Text style={[styles.nowBtnText, { color: palette.primary }]}>Now</Text>
-            </Pressable>
+            <View>
+              <Text style={[styles.title, { color: palette.text }]}>Select Time</Text>
+              <Text style={[styles.subtitle, { color: palette.textMuted }]}>
+                Choose hour, minute and period
+              </Text>
+            </View>
+            <View style={styles.headerActions}>
+              {canClear && onClear ? (
+                <Pressable
+                  onPress={onClear}
+                  style={[styles.nowBtn, { backgroundColor: palette.dangerSoft }]}
+                >
+                  <Ionicons name="close-circle-outline" size={14} color={palette.danger} />
+                  <Text style={[styles.nowBtnText, { color: palette.danger }]}>Clear</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={setNow}
+                style={[styles.nowBtn, { backgroundColor: palette.primarySoft }]}
+              >
+                <Ionicons name="time-outline" size={14} color={palette.primary} />
+                <Text style={[styles.nowBtnText, { color: palette.primary }]}>Now</Text>
+              </Pressable>
+            </View>
           </View>
 
           <View
             style={[
               styles.previewBox,
-              { backgroundColor: palette.cardElevated, borderColor: palette.border },
+              {
+                backgroundColor: trayBg,
+              },
             ]}
           >
             <Text style={[styles.previewText, { color: palette.text }]}>{formattedPreview}</Text>
           </View>
 
-          <View style={styles.quickMinutesRow}>
+          <View style={[styles.quickMinutesBar, { backgroundColor: trayBg }]}>
             {QUICK_MINUTES.map((qm) => {
               const active = minute === qm;
               return (
                 <Pressable
                   key={qm}
-                  onPress={() => setMinute(qm)}
+                  onPress={() => selectQuickMinute(qm)}
                   style={[
                     styles.quickMinuteChip,
-                    {
-                      backgroundColor: active ? palette.primary : palette.cardElevated,
-                    },
+                    active && [styles.quickMinuteChipActive, { backgroundColor: activeChipBg }],
                   ]}
                 >
                   <Text
                     style={[
                       styles.quickMinuteText,
-                      { color: active ? palette.primaryText : palette.textSecondary },
+                      { color: active ? palette.primary : palette.textSecondary },
                     ]}
                   >
                     :{qm < 10 ? `0${qm}` : qm}
@@ -119,8 +201,23 @@ export function TimePickerModal({
             <View style={styles.columnWrap}>
               <Text style={[styles.colHeader, { color: palette.textMuted }]}>Hour</Text>
               <ScrollView
-                style={[styles.scrollCol, { borderColor: palette.border }]}
+                ref={hourScrollRef}
+                style={[styles.scrollCol, { backgroundColor: trayBg }]}
+                contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
+                onLayout={(e) => {
+                  hourColHeightRef.current = e.nativeEvent.layout.height;
+                  if (needsInitialScrollRef.current) {
+                    const initial = splitMinutes12h(initialMinutes);
+                    scrollToTime(initial.hour12, initial.minute, false);
+                  }
+                }}
+                onContentSizeChange={() => {
+                  if (needsInitialScrollRef.current) {
+                    const initial = splitMinutes12h(initialMinutes);
+                    scrollToTime(initial.hour12, initial.minute, false);
+                  }
+                }}
               >
                 {HOURS.map((h) => {
                   const active = h === hour12;
@@ -130,13 +227,13 @@ export function TimePickerModal({
                       onPress={() => setHour12(h)}
                       style={[
                         styles.cell,
-                        active && { backgroundColor: palette.primarySoft },
+                        active && { backgroundColor: palette.primary },
                       ]}
                     >
                       <Text
                         style={[
                           styles.cellText,
-                          { color: active ? palette.primary : palette.text },
+                          { color: active ? palette.primaryText : palette.textSecondary },
                           active && styles.cellTextActive,
                         ]}
                       >
@@ -152,8 +249,23 @@ export function TimePickerModal({
             <View style={styles.columnWrap}>
               <Text style={[styles.colHeader, { color: palette.textMuted }]}>Min</Text>
               <ScrollView
-                style={[styles.scrollCol, { borderColor: palette.border }]}
+                ref={minuteScrollRef}
+                style={[styles.scrollCol, { backgroundColor: trayBg }]}
+                contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
+                onLayout={(e) => {
+                  minuteColHeightRef.current = e.nativeEvent.layout.height;
+                  if (needsInitialScrollRef.current) {
+                    const initial = splitMinutes12h(initialMinutes);
+                    scrollToTime(initial.hour12, initial.minute, false);
+                  }
+                }}
+                onContentSizeChange={() => {
+                  if (needsInitialScrollRef.current) {
+                    const initial = splitMinutes12h(initialMinutes);
+                    scrollToTime(initial.hour12, initial.minute, false);
+                  }
+                }}
               >
                 {MINUTES.map((m) => {
                   const active = m === minute;
@@ -163,13 +275,13 @@ export function TimePickerModal({
                       onPress={() => setMinute(m)}
                       style={[
                         styles.cell,
-                        active && { backgroundColor: palette.primarySoft },
+                        active && { backgroundColor: palette.primary },
                       ]}
                     >
                       <Text
                         style={[
                           styles.cellText,
-                          { color: active ? palette.primary : palette.text },
+                          { color: active ? palette.primaryText : palette.textSecondary },
                           active && styles.cellTextActive,
                         ]}
                       >
@@ -183,8 +295,8 @@ export function TimePickerModal({
 
             {/* AM/PM Column */}
             <View style={styles.periodWrap}>
-              <Text style={[styles.colHeader, { color: palette.textMuted }]}>AM / PM</Text>
-              <View style={styles.periodCol}>
+              <Text style={[styles.colHeader, { color: palette.textMuted }]}>Period</Text>
+              <View style={[styles.periodCol, { backgroundColor: trayBg }]}>
                 {(['AM', 'PM'] as const).map((p) => {
                   const active = p === period;
                   return (
@@ -193,16 +305,13 @@ export function TimePickerModal({
                       onPress={() => setPeriod(p)}
                       style={[
                         styles.periodBtn,
-                        {
-                          backgroundColor: active ? palette.primary : palette.cardElevated,
-                          borderColor: active ? palette.primary : palette.border,
-                        },
+                        active && { backgroundColor: palette.primary },
                       ]}
                     >
                       <Text
                         style={[
                           styles.periodText,
-                          { color: active ? palette.primaryText : palette.text },
+                          { color: active ? palette.primaryText : palette.textSecondary },
                         ]}
                       >
                         {p}
@@ -219,7 +328,7 @@ export function TimePickerModal({
               onPress={onCancel}
               style={[
                 styles.footerBtn,
-                { backgroundColor: palette.cardElevated, borderColor: palette.border },
+                { backgroundColor: trayBg },
               ]}
             >
               <Text style={[styles.footerBtnText, { color: palette.textSecondary }]}>Cancel</Text>
@@ -229,7 +338,8 @@ export function TimePickerModal({
               onPress={() => onConfirm(totalMinutes, formattedPreview)}
               style={[
                 styles.footerBtn,
-                { backgroundColor: palette.primary, borderColor: palette.primary },
+                styles.confirmBtn,
+                { backgroundColor: palette.primary },
               ]}
             >
               <Text style={[styles.footerBtnText, { color: palette.primaryText }]}>Set Time</Text>
@@ -244,24 +354,43 @@ export function TimePickerModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(2, 6, 23, 0.68)',
     justifyContent: 'center',
+    alignItems: 'center',
     padding: 20,
   },
   sheet: {
-    borderRadius: 20,
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 24,
     borderWidth: 1,
-    padding: 18,
+    padding: 20,
     gap: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.28,
+    shadowRadius: 28,
+    elevation: 20,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
   title: {
     fontSize: 18,
     fontWeight: '800',
+  },
+  subtitle: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 2,
   },
   nowBtn: {
     flexDirection: 'row',
@@ -269,32 +398,41 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   nowBtnText: {
     fontSize: 12,
     fontWeight: '700',
   },
   previewBox: {
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 16,
     paddingVertical: 12,
     alignItems: 'center',
   },
   previewText: {
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: '800',
+    letterSpacing: -0.4,
     fontVariant: ['tabular-nums'],
   },
-  quickMinutesRow: {
+  quickMinutesBar: {
     flexDirection: 'row',
-    gap: 8,
+    padding: 4,
+    borderRadius: 12,
+    gap: 4,
   },
   quickMinuteChip: {
     flex: 1,
     paddingVertical: 7,
-    borderRadius: 8,
+    borderRadius: 9,
     alignItems: 'center',
+  },
+  quickMinuteChipActive: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
   },
   quickMinuteText: {
     fontSize: 13,
@@ -304,14 +442,14 @@ const styles = StyleSheet.create({
   columnsRow: {
     flexDirection: 'row',
     gap: 10,
-    height: 190,
+    height: 192,
   },
   columnWrap: {
     flex: 1,
     gap: 6,
   },
   periodWrap: {
-    width: 84,
+    width: 78,
     gap: 6,
   },
   colHeader: {
@@ -319,22 +457,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
     textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   scrollCol: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
+  },
+  scrollContent: {
+    paddingVertical: SCROLL_CONTENT_PADDING_V,
   },
   cell: {
-    paddingVertical: 10,
+    height: CELL_HEIGHT,
+    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 8,
-    marginHorizontal: 4,
-    marginVertical: 2,
+    borderRadius: 10,
+    marginHorizontal: 5,
+    marginVertical: CELL_MARGIN_V,
   },
   cellText: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   cellTextActive: {
@@ -342,31 +484,38 @@ const styles = StyleSheet.create({
   },
   periodCol: {
     flex: 1,
-    gap: 8,
+    borderRadius: 14,
+    padding: 5,
+    gap: 6,
   },
   periodBtn: {
     flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   periodText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
   },
   footerRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 4,
+    marginTop: 2,
   },
   footerBtn: {
     flex: 1,
     height: 46,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  confirmBtn: {
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
   },
   footerBtnText: {
     fontSize: 15,

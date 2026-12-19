@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
+import { showAppAlert } from '@/utils/appAlert';
 
 const SETUP_STEPS = [
   {
@@ -58,15 +58,21 @@ export default function SettingsScreen() {
   const handleSaveAndTest = async () => {
     const trimmedUrl = scriptUrl.trim();
     if (!trimmedUrl) {
-      Alert.alert('URL Required', 'Please paste your Google Apps Script Web App URL.');
+      showAppAlert({
+        title: 'URL Required',
+        message: 'Please paste your Google Apps Script Web App URL.',
+        tone: 'warning',
+      });
       return;
     }
 
     if (!trimmedUrl.startsWith('https://script.google.com/')) {
-      Alert.alert(
-        'Check URL Format',
-        'A Google Apps Script Web App URL usually starts with https://script.google.com/macros/s/...'
-      );
+      showAppAlert({
+        title: 'Check URL Format',
+        message:
+          'A Google Apps Script Web App URL usually starts with https://script.google.com/macros/s/...',
+        tone: 'warning',
+      });
     }
 
     setStatusBanner(null);

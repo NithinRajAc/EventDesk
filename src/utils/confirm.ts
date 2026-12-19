@@ -1,4 +1,4 @@
-import { Alert, Platform } from 'react-native';
+import { showAppAlert } from '@/utils/appAlert';
 
 export function confirmAction(
   title: string,
@@ -6,15 +6,14 @@ export function confirmAction(
   confirmLabel: string,
   onConfirm: () => void
 ): void {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`)) {
-      onConfirm();
-    }
-    return;
-  }
-
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: confirmLabel, style: 'destructive', onPress: onConfirm },
-  ]);
+  showAppAlert({
+    title,
+    message,
+    tone: 'danger',
+    icon: 'trash-outline',
+    buttons: [
+      { text: 'Cancel', style: 'cancel' },
+      { text: confirmLabel, style: 'destructive', onPress: onConfirm },
+    ],
+  });
 }

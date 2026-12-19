@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -19,6 +18,7 @@ import { DEFAULT_SCRIPT_URL } from '@/config/defaults';
 import { useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 import { EventItem } from '@/types/event';
+import { showAppAlert } from '@/utils/appAlert';
 import { confirmAction } from '@/utils/confirm';
 import {
   getCurrentRoundedMinutes,
@@ -190,7 +190,7 @@ export default function EventsScreen() {
       () => {
         void removeEvent(event).then((res) => {
           if (!res.ok && res.error) {
-            Alert.alert('Delete Warning', res.error);
+            showAppAlert({ title: 'Delete Warning', message: res.error, tone: 'warning' });
           }
         });
       }
@@ -200,7 +200,7 @@ export default function EventsScreen() {
   const handleRetry = async (event: EventItem) => {
     const res = await retryPendingEvent(event);
     if (!res.ok && res.error) {
-      Alert.alert('Sync Failed', res.error);
+      showAppAlert({ title: 'Sync Failed', message: res.error, tone: 'danger' });
     }
   };
 

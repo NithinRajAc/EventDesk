@@ -1,5 +1,7 @@
 import * as Sharing from 'expo-sharing';
-import { Alert, Linking, Platform, Share } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
+
+import { showAppAlert } from '@/utils/appAlert';
 
 interface ShareMediaOptions {
   kind: 'audio' | 'youtube' | 'image';
@@ -63,25 +65,33 @@ export async function shareMediaOnWhatsApp({
 
   const singleLocal = localUri || (localUris && localUris.length === 1 ? localUris[0] : undefined);
   if (localUris && localUris.length > 1) {
-    Alert.alert(
-      'Save Event First',
-      'Save the event to upload these images to Google Drive first, or select 1 local image to share immediately.'
-    );
+    showAppAlert({
+      title: 'Save Event First',
+      message:
+        'Save the event to upload these images to Google Drive first, or select 1 local image to share immediately.',
+      tone: 'warning',
+    });
     return;
   }
 
   if (singleLocal) {
     if (Platform.OS === 'web') {
-      Alert.alert(
-        'Save First to Share',
-        'Save this event to upload the file to Google Drive, then share its link on WhatsApp.'
-      );
+      showAppAlert({
+        title: 'Save First to Share',
+        message:
+          'Save this event to upload the file to Google Drive, then share its link on WhatsApp.',
+        tone: 'info',
+      });
       return;
     }
 
     const available = await Sharing.isAvailableAsync();
     if (!available) {
-      Alert.alert('Sharing Unavailable', 'File sharing is not supported on this device.');
+      showAppAlert({
+        title: 'Sharing Unavailable',
+        message: 'File sharing is not supported on this device.',
+        tone: 'warning',
+      });
       return;
     }
 
@@ -92,5 +102,9 @@ export async function shareMediaOnWhatsApp({
     return;
   }
 
-  Alert.alert('Nothing to Share', `Attach or add a ${label.toLowerCase()} first.`);
+  showAppAlert({
+    title: 'Nothing to Share',
+    message: `Attach or add a ${label.toLowerCase()} first.`,
+    tone: 'info',
+  });
 }

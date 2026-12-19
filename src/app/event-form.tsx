@@ -13,7 +13,6 @@ import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -37,6 +36,7 @@ import { useEvents } from '@/context/EventContext';
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { usePalette } from '@/theme/palette';
 import { EventCategory, MediaAttachment } from '@/types/event';
+import { showAppAlert } from '@/utils/appAlert';
 import { confirmAction } from '@/utils/confirm';
 import {
   getDisplayImageUrl,
@@ -50,7 +50,6 @@ import {
   displayTimeOnly,
   formatMinutesToTime,
   getCurrentRoundedMinutes,
-  getNearbyTimeSuggestions,
   parseTimeToMinutes,
 } from '@/utils/timeSlot';
 import {
@@ -180,10 +179,6 @@ export default function EventFormScreen() {
     return parseTimeToMinutes(time) ?? getCurrentRoundedMinutes(5);
   }, [time]);
 
-  const nearbySchedule = useMemo(() => {
-    return getNearbyTimeSuggestions(selectedMinutes, events, existingEvent?.id);
-  }, [selectedMinutes, events, existingEvent?.id]);
-
   const youtubeVideoId = useMemo(() => extractYouTubeId(youtubeUrl), [youtubeUrl]);
   const hasYoutubeInput = youtubeUrl.trim().length > 0;
   const isYoutubeInvalid = hasYoutubeInput && !youtubeVideoId;
@@ -217,13 +212,21 @@ export default function EventFormScreen() {
   const pickImageFromLibrary = async () => {
     const remaining = MAX_EVENT_IMAGES - imageEntries.length;
     if (remaining <= 0) {
-      Alert.alert('Limit Reached', `You can attach a maximum of ${MAX_EVENT_IMAGES} images.`);
+      showAppAlert({
+        title: 'Limit Reached',
+        message: `You can attach a maximum of ${MAX_EVENT_IMAGES} images.`,
+        tone: 'warning',
+      });
       return;
     }
 
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Please allow photo library access to pick images.');
+      showAppAlert({
+        title: 'Permission Needed',
+        message: 'Please allow photo library access to pick images.',
+        tone: 'warning',
+      });
       return;
     }
 
@@ -241,13 +244,21 @@ export default function EventFormScreen() {
 
   const takePhoto = async () => {
     if (imageEntries.length >= MAX_EVENT_IMAGES) {
-      Alert.alert('Limit Reached', `You can attach a maximum of ${MAX_EVENT_IMAGES} images.`);
+      showAppAlert({
+        title: 'Limit Reached',
+        message: `You can attach a maximum of ${MAX_EVENT_IMAGES} images.`,
+        tone: 'warning',
+      });
       return;
     }
 
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Please allow camera access to take an event photo.');
+      showAppAlert({
+        title: 'Permission Needed',
+        message: 'Please allow camera access to take an event photo.',
+        tone: 'warning',
+      });
       return;
     }
 
@@ -339,10 +350,12 @@ export default function EventFormScreen() {
     }
 
     // Mix of synced Drive images and newly picked unsaved images
-    Alert.alert(
-      'Save New Images First',
-      'Some selected images have not been uploaded to Google Drive yet. Save the event first or select only uploaded images to share links.'
-    );
+    showAppAlert({
+      title: 'Save New Images First',
+      message:
+        'Some selected images have not been uploaded to Google Drive yet. Save the event first or select only uploaded images to share links.',
+      tone: 'warning',
+    });
   };
 
   const pickAudioFile = async () => {
@@ -379,7 +392,11 @@ export default function EventFormScreen() {
 
     const perm = await requestRecordingPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Microphone access is required to record audio.');
+      showAppAlert({
+        title: 'Permission Needed',
+        message: 'Microphone access is required to record audio.',
+        tone: 'warning',
+      });
       return;
     }
 
@@ -404,20 +421,30 @@ export default function EventFormScreen() {
 
   const handleSave = async () => {
     if (!program.trim()) {
-      Alert.alert('Program Required', 'Please enter a program or event name.');
+      showAppAlert({
+        title: 'Program Required',
+        message: 'Please enter a program or event name.',
+        tone: 'warning',
+      });
       return;
     }
 
     if (recorderState.isRecording) {
-      Alert.alert('Recording Active', 'Please stop the audio recording before saving.');
+      showAppAlert({
+        title: 'Recording Active',
+        message: 'Please stop the audio recording before saving.',
+        tone: 'warning',
+      });
       return;
     }
 
     if (isYoutubeInvalid) {
-      Alert.alert(
-        'Invalid YouTube URL',
-        'Please paste a valid YouTube link (e.g. https://youtu.be/... or https://www.youtube.com/watch?v=...) or clear the field.'
-      );
+      showAppAlert({
+        title: 'Invalid YouTube URL',
+        message:
+          'Please paste a valid YouTube link (e.g. https://youtu.be/... or https://www.youtube.com/watch?v=...) or clear the field.',
+        tone: 'warning',
+      });
       return;
     }
 
@@ -461,9 +488,12 @@ export default function EventFormScreen() {
       : await addEvent(payload);
 
     if (!result.synced && result.error) {
-      Alert.alert('Saved Locally', result.error, [
-        { text: 'OK', onPress: () => router.back() },
-      ]);
+      showAppAlert({
+        title: 'Saved Locally',
+        message: result.error,
+        tone: 'info',
+        buttons: [{ text: 'OK', onPress: () => router.back() }],
+      });
       return;
     }
 
@@ -607,8 +637,7 @@ export default function EventFormScreen() {
 
           <Text style={[styles.label, { color: palette.text }]}>Time Slot</Text>
           <View style={styles.timeRow}>
-            <Pressable
-              onPress={() => setTimePickerOpen(true)}
+            <View
               style={[
                 styles.timePickerBtn,
                 {
@@ -617,17 +646,32 @@ export default function EventFormScreen() {
                 },
               ]}
             >
-              <Ionicons name="time-outline" size={18} color={palette.primary} />
-              <Text
-                style={[
-                  styles.timePickerText,
-                  { color: time ? palette.text : palette.textMuted },
-                ]}
+              <Pressable
+                onPress={() => setTimePickerOpen(true)}
+                style={styles.timePickerMain}
               >
-                {time || 'Tap to pick time (e.g. 10:30 AM)'}
-              </Text>
-              <Ionicons name="chevron-down" size={16} color={palette.textMuted} />
-            </Pressable>
+                <Ionicons name="time-outline" size={18} color={palette.primary} />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.timePickerText,
+                    { color: time ? palette.text : palette.textMuted },
+                  ]}
+                >
+                  {time || 'Select time (optional)'}
+                </Text>
+              </Pressable>
+
+              {time ? (
+                <Pressable
+                  onPress={() => setTime('')}
+                  hitSlop={8}
+                  accessibilityLabel="Clear time"
+                >
+                  <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+                </Pressable>
+              ) : null}
+            </View>
 
             <Pressable
               onPress={() => setTime(formatMinutesToTime(getCurrentRoundedMinutes(5)))}
@@ -636,89 +680,6 @@ export default function EventFormScreen() {
               <Text style={[styles.nowQuickText, { color: palette.primary }]}>Now</Text>
             </Pressable>
           </View>
-
-          {(nearbySchedule.above ||
-            nearbySchedule.below ||
-            nearbySchedule.atSameTime.length > 0) && (
-            <View
-              style={[
-                styles.nearbyCard,
-                { backgroundColor: palette.cardElevated, borderColor: palette.border },
-              ]}
-            >
-              {nearbySchedule.above ? (
-                <View style={styles.nearbyRow}>
-                  <Ionicons name="arrow-up-circle-outline" size={14} color={palette.primary} />
-                  <Text style={[styles.nearbyText, { color: palette.textSecondary }]} numberOfLines={1}>
-                    Above: <Text style={styles.nearbyBold}>{nearbySchedule.above.event.program}</Text> •{' '}
-                    {nearbySchedule.above.formattedTime}
-                  </Text>
-                </View>
-              ) : null}
-
-              {nearbySchedule.atSameTime.length > 0 ? (
-                <View style={styles.nearbyRow}>
-                  <Ionicons name="alert-circle-outline" size={14} color={palette.warning} />
-                  <Text style={[styles.nearbyText, { color: palette.warning }]} numberOfLines={1}>
-                    Same slot as {nearbySchedule.atSameTime.map((e) => e.program).join(', ')}
-                  </Text>
-                </View>
-              ) : null}
-
-              {nearbySchedule.below ? (
-                <View style={styles.nearbyRow}>
-                  <Ionicons name="arrow-down-circle-outline" size={14} color={palette.primary} />
-                  <Text style={[styles.nearbyText, { color: palette.textSecondary }]} numberOfLines={1}>
-                    Below: <Text style={styles.nearbyBold}>{nearbySchedule.below.event.program}</Text> •{' '}
-                    {nearbySchedule.below.formattedTime}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-
-          {nearbySchedule.suggestions.length > 0 ? (
-            <View style={styles.suggestionsWrap}>
-              <Text style={[styles.suggestionsTitle, { color: palette.textMuted }]}>
-                Suggested times near existing events
-              </Text>
-              <View style={styles.presetsRow}>
-                {nearbySchedule.suggestions.map((suggestion) => {
-                  const selected = time === suggestion.time;
-                  return (
-                    <Pressable
-                      key={`${suggestion.minutes}-${suggestion.time}`}
-                      onPress={() => setTime(suggestion.time)}
-                      style={[
-                        styles.presetChip,
-                        {
-                          backgroundColor: selected ? palette.primary : palette.cardElevated,
-                          borderColor: selected ? palette.primary : palette.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.presetTime,
-                          { color: selected ? palette.primaryText : palette.primary },
-                        ]}
-                      >
-                        {suggestion.time}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.presetHint,
-                          { color: selected ? palette.primaryText : palette.textSecondary },
-                        ]}
-                      >
-                        {suggestion.hint}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
 
           <Text style={[styles.label, { color: palette.text }]}>Participants</Text>
           <TextInput
@@ -1165,7 +1126,12 @@ export default function EventFormScreen() {
       <TimePickerModal
         visible={timePickerOpen}
         initialMinutes={selectedMinutes}
+        canClear={Boolean(time)}
         onCancel={() => setTimePickerOpen(false)}
+        onClear={() => {
+          setTime('');
+          setTimePickerOpen(false);
+        }}
         onConfirm={(_minutes, formattedTime) => {
           setTime(formattedTime);
           setTimePickerOpen(false);
@@ -1399,6 +1365,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 8,
   },
+  timePickerMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   timePickerText: {
     flex: 1,
     fontSize: 15,
@@ -1413,55 +1385,6 @@ const styles = StyleSheet.create({
   nowQuickText: {
     fontSize: 13,
     fontWeight: '700',
-  },
-  nearbyCard: {
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 5,
-  },
-  nearbyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  nearbyText: {
-    flex: 1,
-    fontSize: 12,
-  },
-  nearbyBold: {
-    fontWeight: '700',
-  },
-  suggestionsWrap: {
-    gap: 6,
-  },
-  suggestionsTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  presetsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  presetChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 1,
-  },
-  presetTime: {
-    fontSize: 13,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  presetHint: {
-    fontSize: 10,
-    fontWeight: '500',
   },
   buttonRow: {
     flexDirection: 'row',

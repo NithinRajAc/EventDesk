@@ -6,6 +6,7 @@ import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AppAlertHost } from '@/components/AppAlertHost';
 import { EventProvider, useEvents } from '@/context/EventContext';
 import { usePalette } from '@/theme/palette';
 
@@ -52,6 +53,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <EventProvider>
           <RootNavigator />
+          <AppAlertHost />
         </EventProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
