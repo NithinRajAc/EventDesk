@@ -468,7 +468,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         const saved = await saveEventToSheet(
           activeSettings.scriptUrl,
           {
-            action: 'create',
+            action: 'update',
             id: event.id,
             program: event.program,
             time: event.time,
@@ -558,13 +558,21 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   const toggleEventCompleted = useCallback(
     async (event: EventItem) => {
       const nextCompleted = !event.completed;
+      const activeSettings = settingsRef.current;
+      const canSync = Boolean(activeSettings.scriptUrl.trim()) && event.syncStatus === 'synced';
+
       const optimisticList = eventsRef.current.map((e) =>
-        e.id === event.id ? { ...e, completed: nextCompleted } : e
+        e.id === event.id
+          ? {
+              ...e,
+              completed: nextCompleted,
+              syncStatus: canSync ? ('pending' as const) : e.syncStatus,
+            }
+          : e
       );
       await persistEvents(optimisticList);
 
-      const activeSettings = settingsRef.current;
-      if (!activeSettings.scriptUrl.trim() || event.syncStatus !== 'synced') {
+      if (!canSync) {
         return { ok: true };
       }
 
@@ -584,6 +592,10 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to update status.';
+        const failedList = eventsRef.current.map((e) =>
+          e.id === event.id ? { ...e, syncStatus: 'error' as const } : e
+        );
+        await persistEvents(failedList);
         setSyncError(message);
         return { ok: false, error: message };
       }

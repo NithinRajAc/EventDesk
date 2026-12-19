@@ -60,6 +60,27 @@ export function EventCard({
             icon: 'time' as const,
           };
 
+  const renderSyncBadge = () =>
+    event.syncStatus !== 'synced' ? (
+      <Pressable
+        onPress={() => onRetry(event)}
+        style={[styles.badge, { backgroundColor: statusConfig.bg }]}
+        accessibilityLabel="Retry sync"
+      >
+        <Ionicons name={statusConfig.icon} size={13} color={statusConfig.color} />
+        <Text style={[styles.badgeText, { color: statusConfig.color }]}>
+          {statusConfig.label}
+        </Text>
+      </Pressable>
+    ) : (
+      <View style={[styles.badge, { backgroundColor: statusConfig.bg }]}>
+        <Ionicons name={statusConfig.icon} size={13} color={statusConfig.color} />
+        <Text style={[styles.badgeText, { color: statusConfig.color }]}>
+          {statusConfig.label}
+        </Text>
+      </View>
+    );
+
   if (isCompleted) {
     return (
       <Pressable
@@ -121,21 +142,7 @@ export function EventCard({
           ) : null}
         </View>
 
-        {event.syncStatus !== 'synced' ? (
-          <Pressable
-            onPress={() => onRetry(event)}
-            style={[styles.donePill, { backgroundColor: statusConfig.bg }]}
-            accessibilityLabel="Retry sync"
-          >
-            <Text style={[styles.donePillText, { color: statusConfig.color }]}>
-              {statusConfig.label}
-            </Text>
-          </Pressable>
-        ) : (
-          <View style={[styles.donePill, { backgroundColor: palette.successSoft }]}>
-            <Text style={[styles.donePillText, { color: palette.success }]}>Done</Text>
-          </View>
-        )}
+        {renderSyncBadge()}
       </Pressable>
     );
   }
@@ -219,25 +226,7 @@ export function EventCard({
           )}
         </View>
 
-        {event.syncStatus !== 'synced' ? (
-          <Pressable
-            onPress={() => onRetry(event)}
-            style={[styles.badge, { backgroundColor: statusConfig.bg }]}
-            accessibilityLabel="Retry sync"
-          >
-            <Ionicons name={statusConfig.icon} size={13} color={statusConfig.color} />
-            <Text style={[styles.badgeText, { color: statusConfig.color }]}>
-              {statusConfig.label}
-            </Text>
-          </Pressable>
-        ) : (
-          <View style={[styles.badge, { backgroundColor: statusConfig.bg }]}>
-            <Ionicons name={statusConfig.icon} size={13} color={statusConfig.color} />
-            <Text style={[styles.badgeText, { color: statusConfig.color }]}>
-              {statusConfig.label}
-            </Text>
-          </View>
-        )}
+        {renderSyncBadge()}
       </View>
 
       {hasPositions ? (
@@ -355,15 +344,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 11,
     fontWeight: '600',
-  },
-  donePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  donePillText: {
-    fontSize: 11,
-    fontWeight: '700',
   },
   draggingCard: {
     borderWidth: 2,
