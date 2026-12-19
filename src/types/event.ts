@@ -9,6 +9,8 @@ export interface EventItem {
   time: string;
   participants: string;
   category?: EventCategory | '';
+  firstPosition?: string;
+  secondPosition?: string;
   completed?: boolean;
   imageUrl?: string;
   imageUrls?: string[];
@@ -39,6 +41,8 @@ export interface CreateEventInput {
   time: string;
   participants: string;
   category?: EventCategory | '';
+  firstPosition?: string;
+  secondPosition?: string;
   completed?: boolean;
   images?: MediaAttachment[];
   keptImageUrls?: string[];

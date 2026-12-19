@@ -244,6 +244,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         time: input.time.trim(),
         participants: input.participants.trim(),
         category: input.category ?? '',
+        firstPosition: input.category === 'game' ? (input.firstPosition ?? '').trim() : '',
+        secondPosition: input.category === 'game' ? (input.secondPosition ?? '').trim() : '',
         completed: Boolean(input.completed),
         youtubeUrl: input.youtubeUrl?.trim() || '',
         updatedAt: now,
@@ -279,6 +281,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             time: optimisticEvent.time,
             participants: optimisticEvent.participants,
             category: optimisticEvent.category,
+            firstPosition: optimisticEvent.firstPosition,
+            secondPosition: optimisticEvent.secondPosition,
             completed: optimisticEvent.completed,
             youtubeUrl: optimisticEvent.youtubeUrl,
             images: encodedImages,
@@ -322,12 +326,21 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         ...newImages.map((img) => img.uri),
       ].slice(0, MAX_EVENT_IMAGES);
 
+      const nextCategory = input.category !== undefined ? input.category : existing.category;
       const updatedLocal: EventItem = {
         ...existing,
         program: input.program.trim(),
         time: input.time.trim(),
         participants: input.participants.trim(),
-        category: input.category !== undefined ? input.category : existing.category,
+        category: nextCategory,
+        firstPosition:
+          nextCategory === 'game'
+            ? (input.firstPosition !== undefined ? input.firstPosition : existing.firstPosition ?? '').trim()
+            : '',
+        secondPosition:
+          nextCategory === 'game'
+            ? (input.secondPosition !== undefined ? input.secondPosition : existing.secondPosition ?? '').trim()
+            : '',
         completed: input.completed !== undefined ? input.completed : Boolean(existing.completed),
         youtubeUrl: input.youtubeUrl?.trim() ?? existing.youtubeUrl ?? '',
         updatedAt: now,
@@ -389,6 +402,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             time: updatedLocal.time,
             participants: updatedLocal.participants,
             category: updatedLocal.category ?? '',
+            firstPosition: updatedLocal.firstPosition ?? '',
+            secondPosition: updatedLocal.secondPosition ?? '',
             completed: Boolean(updatedLocal.completed),
             keptImageUrls,
             audioUrl: input.audio === null ? '' : existing.audioUrl,
@@ -459,6 +474,8 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             time: event.time,
             participants: event.participants,
             category: event.category ?? '',
+            firstPosition: event.category === 'game' ? event.firstPosition ?? '' : '',
+            secondPosition: event.category === 'game' ? event.secondPosition ?? '' : '',
             completed: Boolean(event.completed),
             keptImageUrls,
             audioUrl: event.audioUrl,

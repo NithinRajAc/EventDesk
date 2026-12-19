@@ -10,9 +10,10 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -65,6 +66,12 @@ type ImageEntry =
   | { kind: 'remote'; id: string; url: string; displayUri: string }
   | { kind: 'local'; id: string; attachment: MediaAttachment; isExistingPending?: boolean };
 
+type MeasurableNode = {
+  measureInWindow: (
+    callback: (x: number, y: number, width: number, height: number) => void
+  ) => void;
+};
+
 function formatDurationMs(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const mins = Math.floor(totalSec / 60);
@@ -88,6 +95,8 @@ export default function EventFormScreen() {
 
   const [program, setProgram] = useState('');
   const [category, setCategory] = useState<EventCategory | undefined>(undefined);
+  const [firstPosition, setFirstPosition] = useState('');
+  const [secondPosition, setSecondPosition] = useState('');
   const [completed, setCompleted] = useState(false);
   const [time, setTime] = useState('');
   const [participants, setParticipants] = useState('');
@@ -105,33 +114,68 @@ export default function EventFormScreen() {
 
   const keyboardHeight = useKeyboardHeight();
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
-  const detailsYRef = useRef(0);
-  const youtubeYRef = useRef(0);
-  const pendingScrollYRef = useRef<number | null>(null);
+  const scrollOffsetRef = useRef(0);
+  const focusedFieldKeyRef = useRef<string | null>(null);
+  const fieldRefs = useRef<Record<string, MeasurableNode | null>>({});
+  const keyboardHeightRef = useRef(keyboardHeight);
+  keyboardHeightRef.current = keyboardHeight;
+
+  const ensureFieldAboveKeyboard = useCallback((fieldKey: string, kbHeight: number) => {
+    const sv = scrollViewRef.current;
+    const node = fieldRefs.current[fieldKey];
+    if (!sv || !node || kbHeight <= 0) return;
+
+    sv.measureInWindow((_sx, svY, _sw, svHeight) => {
+      node.measureInWindow((_fx, fieldY, _fw, fieldHeight) => {
+        const screenHeight = Dimensions.get('window').height;
+        const visibleBottom = Math.min(svY + svHeight, screenHeight - kbHeight);
+        const desiredBottom = Math.max(svY + fieldHeight + 16, visibleBottom - 76);
+        const fieldBottom = fieldY + fieldHeight;
+
+        if (fieldBottom > desiredBottom) {
+          const delta = fieldBottom - desiredBottom;
+          sv.scrollTo({
+            y: Math.max(0, scrollOffsetRef.current + delta),
+            animated: true,
+          });
+        } else if (fieldY < svY + 12) {
+          const delta = svY + 12 - fieldY;
+          sv.scrollTo({
+            y: Math.max(0, scrollOffsetRef.current - delta),
+            animated: true,
+          });
+        }
+      });
+    });
+  }, []);
 
   useEffect(() => {
-    if (keyboardHeight > 0 && pendingScrollYRef.current !== null) {
-      const targetY = pendingScrollYRef.current;
-      pendingScrollYRef.current = null;
-      requestAnimationFrame(() => {
-        scrollViewRef.current?.scrollTo({
-          y: Math.max(0, targetY - 24),
-          animated: true,
-        });
-      });
+    const activeKey = focusedFieldKeyRef.current;
+    if (keyboardHeight > 0 && activeKey) {
+      const timer = setTimeout(() => {
+        ensureFieldAboveKeyboard(activeKey, keyboardHeight);
+      }, 150);
+      return () => clearTimeout(timer);
     }
-  }, [keyboardHeight]);
+  }, [keyboardHeight, ensureFieldAboveKeyboard]);
 
-  const scrollSectionIntoView = (sectionY: number) => {
-    if (keyboardHeight > 0) {
-      scrollViewRef.current?.scrollTo({
-        y: Math.max(0, sectionY - 24),
-        animated: true,
-      });
-    } else {
-      pendingScrollYRef.current = sectionY;
+  const handleFieldFocus = useCallback(
+    (fieldKey: string) => {
+      focusedFieldKeyRef.current = fieldKey;
+      if (keyboardHeightRef.current > 0) {
+        requestAnimationFrame(() => {
+          ensureFieldAboveKeyboard(fieldKey, keyboardHeightRef.current);
+        });
+      }
+    },
+    [ensureFieldAboveKeyboard]
+  );
+
+  const handleFieldBlur = useCallback((fieldKey: string) => {
+    if (focusedFieldKeyRef.current === fieldKey) {
+      focusedFieldKeyRef.current = null;
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!existingEvent) return;
@@ -142,6 +186,8 @@ export default function EventFormScreen() {
 
     setProgram(existingEvent.program);
     setCategory(normalizeCategory(existingEvent.category));
+    setFirstPosition(existingEvent.firstPosition ?? '');
+    setSecondPosition(existingEvent.secondPosition ?? '');
     setCompleted(Boolean(existingEvent.completed));
     setTime(displayTimeOnly(existingEvent.time));
     setParticipants(existingEvent.participants);
@@ -469,6 +515,8 @@ export default function EventFormScreen() {
     const payload = {
       program: program.trim(),
       category: category ?? ('' as const),
+      firstPosition: category === 'game' ? firstPosition.trim() : '',
+      secondPosition: category === 'game' ? secondPosition.trim() : '',
       completed,
       time: time.trim(),
       participants: participants.trim(),
@@ -504,6 +552,7 @@ export default function EventFormScreen() {
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: palette.bg }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 56 : 0}
     >
       <Stack.Screen
         options={{
@@ -513,23 +562,36 @@ export default function EventFormScreen() {
 
       <ScrollView
         ref={scrollViewRef}
+        onScroll={(e) => {
+          scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+        }}
+        onContentSizeChange={() => {
+          const activeKey = focusedFieldKeyRef.current;
+          if (activeKey && keyboardHeightRef.current > 0) {
+            requestAnimationFrame(() => {
+              ensureFieldAboveKeyboard(activeKey, keyboardHeightRef.current);
+            });
+          }
+        }}
+        scrollEventThrottle={16}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: 40 + (Platform.OS === 'android' ? keyboardHeight : 0) },
+          { paddingBottom: 48 + (Platform.OS === 'android' ? keyboardHeight + 120 : 40) },
         ]}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
         {/* 1. Program, Time Slot & Participants */}
-        <View
-          onLayout={(e) => {
-            detailsYRef.current = e.nativeEvent.layout.y;
-          }}
-          style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}
-        >
+        <View style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}>
           <Text style={[styles.label, { color: palette.text }]}>Program *</Text>
           <TextInput
+            ref={(node) => {
+              fieldRefs.current.program = node;
+            }}
             value={program}
             onChangeText={setProgram}
+            onFocus={() => handleFieldFocus('program')}
+            onBlur={() => handleFieldBlur('program')}
             placeholder="e.g. Annual Tech Keynote"
             placeholderTextColor={palette.textMuted}
             style={[
@@ -683,9 +745,18 @@ export default function EventFormScreen() {
 
           <Text style={[styles.label, { color: palette.text }]}>Participants</Text>
           <TextInput
+            ref={(node) => {
+              fieldRefs.current.participants = node;
+            }}
             value={participants}
             onChangeText={setParticipants}
-            onFocus={() => scrollSectionIntoView(detailsYRef.current)}
+            onFocus={() => handleFieldFocus('participants')}
+            onBlur={() => handleFieldBlur('participants')}
+            onContentSizeChange={() => {
+              if (focusedFieldKeyRef.current === 'participants' && keyboardHeightRef.current > 0) {
+                ensureFieldAboveKeyboard('participants', keyboardHeightRef.current);
+              }
+            }}
             placeholder="e.g. Alice, Bob, Charlie"
             placeholderTextColor={palette.textMuted}
             multiline
@@ -699,6 +770,73 @@ export default function EventFormScreen() {
               },
             ]}
           />
+
+          {category === 'game' ? (
+            <View style={styles.positionsGroup}>
+              <View style={styles.categoryHeader}>
+                <Text style={[styles.label, { color: palette.text }]}>Winners / Positions</Text>
+                <Text style={[styles.hint, { color: palette.textMuted }]}>Optional</Text>
+              </View>
+
+              <View
+                ref={(node) => {
+                  fieldRefs.current.firstPosition = node;
+                }}
+                style={[
+                  styles.positionInputWrap,
+                  { backgroundColor: palette.inputBg, borderColor: palette.border },
+                ]}
+              >
+                <View style={[styles.positionTag, { backgroundColor: palette.warningSoft }]}>
+                  <Ionicons name="trophy" size={13} color={palette.warning} />
+                  <Text style={[styles.positionTagText, { color: palette.warning }]}>1st</Text>
+                </View>
+                <TextInput
+                  value={firstPosition}
+                  onChangeText={setFirstPosition}
+                  onFocus={() => handleFieldFocus('firstPosition')}
+                  onBlur={() => handleFieldBlur('firstPosition')}
+                  placeholder="First position winner"
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.positionInput, { color: palette.text }]}
+                />
+                {firstPosition.length > 0 ? (
+                  <Pressable onPress={() => setFirstPosition('')} hitSlop={8}>
+                    <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+                  </Pressable>
+                ) : null}
+              </View>
+
+              <View
+                ref={(node) => {
+                  fieldRefs.current.secondPosition = node;
+                }}
+                style={[
+                  styles.positionInputWrap,
+                  { backgroundColor: palette.inputBg, borderColor: palette.border },
+                ]}
+              >
+                <View style={[styles.positionTag, { backgroundColor: palette.cardElevated }]}>
+                  <Ionicons name="ribbon" size={13} color={palette.textSecondary} />
+                  <Text style={[styles.positionTagText, { color: palette.textSecondary }]}>2nd</Text>
+                </View>
+                <TextInput
+                  value={secondPosition}
+                  onChangeText={setSecondPosition}
+                  onFocus={() => handleFieldFocus('secondPosition')}
+                  onBlur={() => handleFieldBlur('secondPosition')}
+                  placeholder="Second position runner-up"
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.positionInput, { color: palette.text }]}
+                />
+                {secondPosition.length > 0 ? (
+                  <Pressable onPress={() => setSecondPosition('')} hitSlop={8}>
+                    <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
         </View>
 
         {/* 2. Audio Attachment */}
@@ -787,9 +925,6 @@ export default function EventFormScreen() {
 
         {/* 3. YouTube Video URL */}
         <View
-          onLayout={(e) => {
-            youtubeYRef.current = e.nativeEvent.layout.y;
-          }}
           style={[styles.section, { backgroundColor: palette.card, borderColor: palette.border }]}
         >
           <View style={styles.sectionHeader}>
@@ -818,6 +953,9 @@ export default function EventFormScreen() {
           </View>
 
           <View
+            ref={(node) => {
+              fieldRefs.current.youtube = node;
+            }}
             style={[
               styles.urlInputWrap,
               {
@@ -832,7 +970,8 @@ export default function EventFormScreen() {
                 setYoutubeUrl(text);
                 setIsPlayingYoutube(false);
               }}
-              onFocus={() => scrollSectionIntoView(youtubeYRef.current)}
+              onFocus={() => handleFieldFocus('youtube')}
+              onBlur={() => handleFieldBlur('youtube')}
               placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
               placeholderTextColor={palette.textMuted}
               autoCapitalize="none"
@@ -1262,6 +1401,35 @@ const styles = StyleSheet.create({
   },
   clearBtn: {
     padding: 4,
+  },
+  positionsGroup: {
+    gap: 8,
+    marginTop: 2,
+  },
+  positionInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    gap: 10,
+  },
+  positionTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  positionTagText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  positionInput: {
+    flex: 1,
+    paddingVertical: 11,
+    fontSize: 14,
   },
   errorText: {
     fontSize: 12,

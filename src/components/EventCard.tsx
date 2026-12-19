@@ -30,6 +30,10 @@ export function EventCard({
   const isDark = useColorScheme() === 'dark';
   const categoryMeta = getCategoryMeta(event.category, isDark);
   const isCompleted = Boolean(event.completed);
+  const isGame = categoryMeta?.id === 'game';
+  const firstPos = isGame ? (event.firstPosition ?? '').trim() : '';
+  const secondPos = isGame ? (event.secondPosition ?? '').trim() : '';
+  const hasPositions = Boolean(firstPos || secondPos);
 
   const participantList = event.participants
     .split(',')
@@ -87,7 +91,7 @@ export function EventCard({
           >
             {event.program}
           </Text>
-          {event.time || categoryMeta ? (
+          {event.time || categoryMeta || hasPositions ? (
             <View style={styles.completedMeta}>
               {categoryMeta ? (
                 <Ionicons name={categoryMeta.icon} size={12} color={categoryMeta.color} />
@@ -95,6 +99,13 @@ export function EventCard({
               {event.time ? (
                 <Text style={[styles.completedTime, { color: palette.textMuted }]}>
                   {displayTimeOnly(event.time)}
+                </Text>
+              ) : null}
+              {hasPositions ? (
+                <Text style={[styles.completedWinners, { color: palette.warning }]} numberOfLines={1}>
+                  {[firstPos ? `1st: ${firstPos}` : '', secondPos ? `2nd: ${secondPos}` : '']
+                    .filter(Boolean)
+                    .join(' • ')}
                 </Text>
               ) : null}
             </View>
@@ -220,6 +231,27 @@ export function EventCard({
         )}
       </View>
 
+      {hasPositions ? (
+        <View style={styles.winnersRow}>
+          {firstPos ? (
+            <View style={[styles.winnerPill, { backgroundColor: palette.warningSoft }]}>
+              <Ionicons name="trophy" size={12} color={palette.warning} />
+              <Text style={[styles.winnerText, { color: palette.warning }]} numberOfLines={1}>
+                1st: {firstPos}
+              </Text>
+            </View>
+          ) : null}
+          {secondPos ? (
+            <View style={[styles.winnerPill, { backgroundColor: palette.cardElevated }]}>
+              <Ionicons name="ribbon" size={12} color={palette.textSecondary} />
+              <Text style={[styles.winnerText, { color: palette.textSecondary }]} numberOfLines={1}>
+                2nd: {secondPos}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       {participantList.length > 0 ? (
         <View style={styles.participantsWrap}>
           <Ionicons
@@ -263,8 +295,10 @@ const styles = StyleSheet.create({
   completedInfo: {
     flex: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    columnGap: 8,
+    rowGap: 2,
   },
   completedTitle: {
     flexShrink: 1,
@@ -280,6 +314,11 @@ const styles = StyleSheet.create({
   completedTime: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  completedWinners: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '600',
   },
   donePill: {
     paddingHorizontal: 8,
@@ -390,5 +429,24 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  winnersRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  winnerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    maxWidth: '100%',
+  },
+  winnerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    flexShrink: 1,
   },
 });

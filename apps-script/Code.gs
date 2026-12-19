@@ -31,6 +31,8 @@ const HEADERS = [
   "YouTube Link",
   "Category",
   "Completed",
+  "First Position",
+  "Second Position",
 ];
 
 /**
@@ -78,9 +80,21 @@ function doGet(e) {
       const youtubeUrl = String(row[7] || '').trim();
       const category = String(row[8] || '').trim().toLowerCase();
       const completed = parseCompleted_(row[9]);
+      const firstPosition = String(row[10] || '').trim();
+      const secondPosition = String(row[11] || '').trim();
 
       // Skip completely blank rows
-      if (!program && !time && !participants && imageUrls.length === 0 && !audioUrl && !youtubeUrl && !category) {
+      if (
+        !program &&
+        !time &&
+        !participants &&
+        imageUrls.length === 0 &&
+        !audioUrl &&
+        !youtubeUrl &&
+        !category &&
+        !firstPosition &&
+        !secondPosition
+      ) {
         continue;
       }
 
@@ -99,6 +113,8 @@ function doGet(e) {
         time: time,
         participants: participants,
         category: category,
+        firstPosition: firstPosition,
+        secondPosition: secondPosition,
         completed: completed,
         imageUrl: imageUrl,
         imageUrls: imageUrls,
@@ -186,6 +202,8 @@ function handleCreate_(sheet, payload) {
   let audioUrl = String(payload.audioUrl || "").trim();
   const youtubeUrl = String(payload.youtubeUrl || "").trim();
   const category = String(payload.category || "").trim().toLowerCase();
+  const firstPosition = category === "game" ? String(payload.firstPosition || "").trim() : "";
+  const secondPosition = category === "game" ? String(payload.secondPosition || "").trim() : "";
   const completed = parseCompleted_(payload.completed);
 
   if (payload.audio && payload.audio.base64) {
@@ -208,6 +226,8 @@ function handleCreate_(sheet, payload) {
         youtubeUrl,
         category,
         formatCompletedLabel_(completed),
+        firstPosition,
+        secondPosition,
       ],
     ]);
 
@@ -222,6 +242,8 @@ function handleCreate_(sheet, payload) {
       time: time,
       participants: participants,
       category: category,
+      firstPosition: firstPosition,
+      secondPosition: secondPosition,
       completed: completed,
       imageUrl: imageUrl,
       imageUrls: imageUrls,
@@ -288,6 +310,18 @@ function handleUpdate_(sheet, payload) {
     payload.completed !== undefined
       ? parseCompleted_(payload.completed)
       : parseCompleted_(existingRow[9]);
+  const firstPosition =
+    category === "game"
+      ? payload.firstPosition !== undefined
+        ? String(payload.firstPosition).trim()
+        : String(existingRow[10] || "").trim()
+      : "";
+  const secondPosition =
+    category === "game"
+      ? payload.secondPosition !== undefined
+        ? String(payload.secondPosition).trim()
+        : String(existingRow[11] || "").trim()
+      : "";
 
   if (payload.audio && payload.audio.base64) {
     audioUrl = uploadMediaToDrive_(payload.audio, "audio", id);
@@ -309,6 +343,8 @@ function handleUpdate_(sheet, payload) {
         youtubeUrl,
         category,
         formatCompletedLabel_(completed),
+        firstPosition,
+        secondPosition,
       ],
     ]);
 
@@ -336,6 +372,8 @@ function handleUpdate_(sheet, payload) {
       time: time,
       participants: participants,
       category: category,
+      firstPosition: firstPosition,
+      secondPosition: secondPosition,
       completed: completed,
       imageUrl: imageUrl,
       imageUrls: imageUrls,

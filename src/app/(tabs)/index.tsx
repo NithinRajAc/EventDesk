@@ -84,7 +84,9 @@ export default function EventsScreen() {
         ev.program.toLowerCase().includes(q) ||
         ev.participants.toLowerCase().includes(q) ||
         ev.time.toLowerCase().includes(q) ||
-        (ev.category ?? '').toLowerCase().includes(q)
+        (ev.category ?? '').toLowerCase().includes(q) ||
+        (ev.firstPosition ?? '').toLowerCase().includes(q) ||
+        (ev.secondPosition ?? '').toLowerCase().includes(q)
     );
   }, [events, query]);
 

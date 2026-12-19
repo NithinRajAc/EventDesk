@@ -75,6 +75,8 @@ export async function fetchEventsFromSheet(
     return {
       ...ev,
       category: normalizeCategory(ev.category),
+      firstPosition: String(ev.firstPosition ?? '').trim(),
+      secondPosition: String(ev.secondPosition ?? '').trim(),
       completed: parseCompletedFlag(ev.completed),
       imageUrls,
       imageUrl: imageUrls[0] ?? '',
@@ -95,6 +97,8 @@ export interface MutateEventPayload {
   time?: string;
   participants?: string;
   category?: string;
+  firstPosition?: string;
+  secondPosition?: string;
   completed?: boolean;
   imageUrl?: string;
   keptImageUrls?: string[];
@@ -137,6 +141,8 @@ export async function saveEventToSheet(
   return {
     ...data.event,
     category: normalizeCategory(data.event.category),
+    firstPosition: String(data.event.firstPosition ?? '').trim(),
+    secondPosition: String(data.event.secondPosition ?? '').trim(),
     completed: parseCompletedFlag(data.event.completed),
     imageUrls,
     imageUrl: imageUrls[0] ?? '',
