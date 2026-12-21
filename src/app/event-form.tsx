@@ -871,7 +871,7 @@ export default function EventFormScreen() {
                 <AudioPlayerBar
                   sourceUri={currentAudioPreviewUri}
                   driveShareUrl={newAudio === undefined ? existingEvent?.audioUrl : undefined}
-                  label={newAudio?.fileName || 'Attached Audio'}
+                  label={newAudio?.fileName || program.trim() || 'Attached Audio'}
                 />
               </View>
               <Pressable

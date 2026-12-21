@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as WebBrowser from 'expo-web-browser';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { usePalette } from '@/theme/palette';
@@ -25,7 +25,7 @@ function formatSeconds(sec: number): string {
 export function AudioPlayerBar({ sourceUri, driveShareUrl, label }: AudioPlayerBarProps) {
   const palette = usePalette();
   const playableUrl = getPlayableAudioUrl(sourceUri) ?? sourceUri;
-  const player = useAudioPlayer(playableUrl);
+  const player = useAudioPlayer(playableUrl, { keepAudioSessionActive: true });
   const status = useAudioPlayerStatus(player);
 
   const trackWidthRef = useRef(0);
@@ -36,15 +36,51 @@ export function AudioPlayerBar({ sourceUri, driveShareUrl, label }: AudioPlayerB
   const durationRef = useRef(0);
   durationRef.current = status.duration;
 
-  const togglePlay = () => {
+  useEffect(() => {
+    return () => {
+      if (Platform.OS !== 'web') {
+        try {
+          player.clearLockScreenControls();
+        } catch {
+          // Player may already be released on unmount
+        }
+      }
+    };
+  }, [player]);
+
+  const togglePlay = async () => {
     if (status.playing) {
       player.pause();
-    } else {
-      if (status.duration > 0 && status.currentTime >= status.duration - 0.1) {
-        void player.seekTo(0);
-      }
-      player.play();
+      return;
     }
+
+    try {
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        interruptionMode: 'doNotMix',
+        allowsRecording: false,
+      });
+    } catch {
+      // Continue playback even if platform audio mode is unsupported (e.g. web)
+    }
+
+    if (Platform.OS !== 'web') {
+      try {
+        player.setActiveForLockScreen(
+          true,
+          { title: label || 'Event Audio' },
+          { showSeekBackward: true, showSeekForward: true }
+        );
+      } catch {
+        // Ignore if lock screen controls cannot be activated
+      }
+    }
+
+    if (status.duration > 0 && status.currentTime >= status.duration - 0.1) {
+      await player.seekTo(0);
+    }
+    player.play();
   };
 
   const clampFraction = useCallback((x: number): number => {
@@ -124,7 +160,7 @@ export function AudioPlayerBar({ sourceUri, driveShareUrl, label }: AudioPlayerB
       ]}
     >
       <Pressable
-        onPress={togglePlay}
+        onPress={() => void togglePlay()}
         style={[styles.playButton, { backgroundColor: palette.primary }]}
         accessibilityLabel={status.playing ? 'Pause audio' : 'Play audio'}
       >
